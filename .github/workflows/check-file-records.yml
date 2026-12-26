@@ -1,0 +1,24 @@
+name: Compare file change records and contents on Windows
+on:
+  push:
+    branches: [check-windows-file-records]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Add the pinned Loom sources
+        shell: bash
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git submodule status packages/Loom
+      - name: Compare repeated saves, open handles and warm scans
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+          python -IBu tools/build-speed/check-file-records.py
