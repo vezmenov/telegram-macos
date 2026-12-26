@@ -1,0 +1,54 @@
+name: Verify failed build timing series
+on:
+  push:
+    branches: [verify-incomplete-build-timings]
+permissions:
+  contents: read
+jobs:
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Show the failures on the old measurement script
+        run: |
+          python --version
+          git restore --source=63bd2a9e3 -- tools/build-speed/measure.py
+          if python -IB tools/build-speed/test_measure.py > old.log 2>&1; then exit 1; fi
+          grep -E '^(FAIL:|Ran |FAILED)' old.log
+          grep -F 'FAILED (failures=4)' old.log
+          git restore --source=HEAD -- tools/build-speed/measure.py
+      - name: Test the revised command with all the existing and new cases
+        run: python -IB tools/build-speed/test_measure.py -v
+      - name: Run real TelegramHost preflight with an absent engine
+        run: |
+          python -IB - <<'PY'
+          import json, subprocess, sys, tempfile
+          from pathlib import Path
+          with tempfile.TemporaryDirectory() as folder:
+              root = Path(folder)
+              source = root / 'Probe.swift'
+              original = b'func probe() {\n}\n'
+              source.write_bytes(original)
+              for version, expected in [('63bd2a9e3', 0), ('HEAD', 1)]:
+                  subprocess.run(['git', 'restore', '--source='+version, '--', 'tools/build-speed/measure.py'],check=True)
+                  out = root / version
+                  run = subprocess.run([sys.executable,'-IB','tools/build-speed/measure.py','body','--site',str(source),'func probe() {','--engine',str(root/'absent'),'--out',str(out),'--runs','3'], capture_output=True,text=True)
+                  results = [json.loads(l) for l in (out/'results.jsonl').read_text().splitlines()]
+                  codes = [r['status'] for r in results]
+                  logs = {Path(r['log']) for r in results}
+                  print(version,'exit',run.returncode,'builds',codes,'logs',len(logs),'restored',source.read_bytes()==original)
+                  print(next(iter(logs)).read_text(encoding='utf-8',errors='replace')[:220])
+                  assert len(results)==len(logs)==6 and all(codes) and all(p.is_file() for p in logs)
+                  assert source.read_bytes()==original and run.returncode==expected and 'median' not in run.stdout
+          PY
