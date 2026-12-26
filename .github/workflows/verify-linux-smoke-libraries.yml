@@ -18,4 +18,15 @@ jobs:
           uname -m
           lsb_release -ds
           test -e /usr/lib/x86_64-linux-gnu/libasound.so.2
+          git restore --source=777b96e92dddf7acee1a380409a87183ce614d5c -- tools/package-app/package.py
           python3 -IBu tools/package-app/check-smoke-libraries.py before
+          git restore -- tools/package-app/package.py
+          python3 -IBu tools/package-app/check-smoke-libraries.py after
+          python3 -IB tools/package-app/test_package.py LinuxPackageTests CleanPathTests SmokeTests -v
+      - name: Run all packaging tests with Swift plutil
+        run: |
+          docker build -t test-tools - <<'IMAGE'
+          FROM swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+          RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 git libglib2.0-bin
+          IMAGE
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD" test-tools bash -ec 'command -v plutil && python3 -IB tools/package-app/test_package.py'
