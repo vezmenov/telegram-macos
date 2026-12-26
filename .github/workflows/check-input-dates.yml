@@ -1,7 +1,7 @@
-name: Check an edit that keeps a Swift source's byte count and timestamp
+name: Measure warm scans with file contents
 on:
   push:
-    branches: [verify-build-input-dates]
+    branches: [measure-build-input-content]
 permissions:
   contents: read
 jobs:
@@ -16,12 +16,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Check record decisions before installing the compiler
-        run: python -IB tools/build-speed/check-record.py
-      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+      - name: Runner hardware
         if: runner.os == 'Windows'
-        with:
-          swift-version: swift-6.4.4-release
-          swift-build: 6.4.4-RELEASE
-      - name: Compare the selected program with a fresh Swift build
-        run: python -IB tools/build-speed/check-record.py --swift
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+      - name: Runner hardware
+        if: runner.os == 'Linux'
+        run: lscpu | head -18 && free -b
+      - name: Paired warm scans
+        run: python -IB tools/build-speed/measure-scan.py
