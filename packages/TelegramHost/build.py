@@ -372,7 +372,7 @@ def native_builds(engine):
 def inputs(options, engine, scratch):
     sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
     compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
-    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")], options.configuration, options.sample_account, compilers)
+    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")], str(scratch), options.configuration, options.sample_account, compilers)
 
 
 def main():

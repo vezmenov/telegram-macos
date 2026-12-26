@@ -1078,6 +1078,14 @@ class UnchangedTests(unittest.TestCase):
                 change()
                 self.check_builds_once()
 
+    def test_a_copied_build_folder_cannot_return_the_original_program(self):
+        other = self.root / "other scratch"
+        shutil.copytree(self.output.parent, other, symlinks=True)
+        (other / "debug/Telegram").unlink()
+        self.assertFalse(self.is_built())
+        self.output = other / "debug"
+        self.check_builds_once()
+
     def test_options_and_the_environment_count_but_not_the_shell_that_calls(self):
         for options in (["--configuration", "release"], ["--sample-account"], []):
             self.check_builds_once(*options)
