@@ -1,0 +1,69 @@
+name: Verify the portable widget tests on Windows and Linux
+on:
+  push:
+    branches: [verify-windows-widget-tests]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  widgets:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            folder: src
+          - os: windows-2025
+            folder: clean checkout
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+          path: ${{ matrix.folder }}
+      - name: Compare the runner with the unmodified list
+        run: |
+          git rev-parse HEAD
+          git show d3b037ae8ef8d2c7a22c3bc09031fe639a7759d4:tools/test-linux-parsers >tools/original-runner
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            if python -IB tools/original-runner --submodules LoomWidgetsTests >before.log 2>&1; then exit 1; fi
+            cat before.log
+            grep -F "unknown suite: LoomWidgetsTests" before.log
+          else
+            python -IB tools/original-runner --submodules LoomWidgetsTests
+          fi
+          python -IB tools/check-widget-coverage.py
+          python -IB tools/test-linux-parsers --submodules LoomWidgetsTests
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git submodule status packages/Loom
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Run the registered suite with Swift on Windows
+        if: runner.os == 'Windows'
+        run: python -IBu tools/test-linux-parsers LoomWidgetsTests
+      - name: Run the registered suite with the isolated Linux image
+        if: runner.os == 'Linux'
+        run: |
+          docker pull --quiet "$SWIFT_IMAGE"
+          tools/test-linux-parsers LoomWidgetsTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+      - name: Check test reports and runner tests
+        if: always()
+        run: |
+          python -IB - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          cases = [case for xml in pathlib.Path('.build').glob('*-parsers/LoomWidgetsTests*.xml') for case in ET.parse(xml).iter('testcase')]
+          for case in cases:
+              print(case.get('classname'), case.get('name'), [child.tag for child in case])
+          assert cases and all(all(case.find(tag) is None for tag in ('failure','error','skipped')) for case in cases)
+          PY
+          python -X utf8 -IB tools/tests/test_linux_parsers.py
