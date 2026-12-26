@@ -34,6 +34,19 @@ def sample(which):
     assert len(keys) == 16 and all(keys.values()), [k for k,v in keys.items() if not v]
     return duration, keys, bundles, trace
 
+print('Manifest-only fixture for the native file existence checks. No app or libraries built.')
+for folder, files in {
+    'ffmpeg/build/x64': ['include/libavformat/avformat.h', 'include/libavcodec/avcodec.h'],
+    'loom-media/build': ['loom_media.lib' if sys.platform == 'win32' else 'libloom_media.a'],
+    'tinyasr/build/windows' if sys.platform == 'win32' else 'tinyasr/build/linux': ['tinyasr.lib' if sys.platform == 'win32' else 'libtinyasr.a'],
+}.items():
+    root = Path('core-xprojects') / folder
+    root.mkdir(parents=True, exist_ok=False)
+    for leaf in files:
+        entry = root / leaf
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        entry.touch()
+    (root / 'stamp').write_text('benchmark-only')
 before = sample(base)
 after = sample('HEAD')
 print('Serial', before[3])
