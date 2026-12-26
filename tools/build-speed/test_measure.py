@@ -43,7 +43,7 @@ class MeasureTests(unittest.TestCase):
                         measure.write(path, before)
                         saved = measure.apply_edit(scenario, "TelegramTheme", (path, anchor))
                         self.assertEqual(measure.read(path), expected.replace("\n", newline).encode())
-                        measure.write(*saved)
+                        measure.restore(*saved)
                         self.assertEqual(measure.read(path), before)
 
     def test_an_edit_changes_the_file_and_is_taken_back(self):
@@ -54,8 +54,22 @@ class MeasureTests(unittest.TestCase):
             try:
                 self.assertNotEqual(measure.read(path), before)
             finally:
-                measure.write(*saved)
+                measure.restore(*saved)
             self.assertEqual(measure.read(path), before)
+
+    def test_undo_leaves_a_new_save_or_a_deletion_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "Probe.swift")
+            measure.write(path, b"let x = 1\n")
+            saved = measure.apply_edit("public", "Test", (path, ""))
+            measure.write(path, b"let x = 2\n")
+            with self.assertRaisesRegex(SystemExit, "Probe.swift changed"):
+                measure.restore(*saved)
+            self.assertEqual(measure.read(path), b"let x = 2\n")
+            os.remove(path)
+            with self.assertRaisesRegex(SystemExit, "Probe.swift disappeared"):
+                measure.restore(*saved)
+            self.assertFalse(os.path.exists(path))
 
     @patch.object(measure, "MAC", True)
     @patch.object(measure.subprocess, "call", return_value=0)
