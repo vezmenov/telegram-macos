@@ -1,0 +1,37 @@
+name: Check reuse in a copied host build directory
+on:
+  push:
+    branches: [verify-build-scratch]
+permissions:
+  contents: read
+jobs:
+  record:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Compare the original and updated build decisions
+        run: python -IB tools/build-speed/check-scratch.py
+      - name: Windows build tests
+        if: runner.os == 'Windows'
+        run: python -IB packages/TelegramHost/test_build.py -v
+      - name: Linux build tests with plutil
+        if: runner.os == 'Linux'
+        run: |
+          docker build -t test-tools - <<'IMAGE'
+          FROM swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+          RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 git
+          IMAGE
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD" test-tools bash -ec 'command -v plutil && python3 -IB packages/TelegramHost/test_build.py -v'
