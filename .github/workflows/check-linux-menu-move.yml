@@ -1,0 +1,22 @@
+name: Check the Linux package menu after moving it
+on:
+  push:
+    branches: [verify-linux-menu-move]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Start the generated launcher with gio in a temporary profile
+        run: |
+          uname -ms
+          cat /etc/os-release | head -2
+          gio version
+          python3 -IBu tools/package-app/check-linux-menu-move.py
+      - name: Test Linux packaging
+        run: python3 -IB tools/package-app/test_package.py LinuxPackageTests -v
