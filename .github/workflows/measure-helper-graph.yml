@@ -12,17 +12,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Get the pinned Loom sources and Swift
         run: |
           git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
           git submodule status packages/Loom
           lscpu | head -26
           free -h
-          docker pull --quiet swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+          docker build -t swift-helpers - <<'IMAGE'
+          FROM swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+          RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 git
+          IMAGE
       - name: Compare baseline and candidate on the same runner
         run: |
-          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD" swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64 bash -ec '
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD" swift-helpers bash -ec '
           swift --version
           python3 -B packages/TelegramHost/test_build.py
           python3 -IB -u tools/build-speed/check-helpers-linux.py
