@@ -19,17 +19,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 3
-      - name: Show the failures on the old measurement script
+          fetch-depth: 7
+      - name: Compare baseline, revised tests and candidate, including the existing Windows failure
         run: |
           python --version
-          git restore --source=63bd2a9e3 -- tools/build-speed/measure.py
-          if python -IB tools/build-speed/test_measure.py > old.log 2>&1; then exit 1; fi
-          grep -E '^(FAIL:|Ran |FAILED)' old.log
-          grep -F 'FAILED (failures=4)' old.log
-          git restore --source=HEAD -- tools/build-speed/measure.py
-      - name: Test the revised command with all the existing and new cases
-        run: python -IB tools/build-speed/test_measure.py -v
+          python -IB - <<'PY'
+          import subprocess, sys
+          script = 'tools/build-speed/measure.py'
+          tests = 'tools/build-speed/test_measure.py'
+          windows = sys.platform == 'win32'
+          for version, test_version, count, errors in [('63bd2a9e3','63bd2a9e3',17,0),('63bd2a9e3','ba74cf7ba',20,4),('ba74cf7ba','ba74cf7ba',20,0)]:
+              for path, ref in [(script,version),(tests,test_version)]:
+                  subprocess.run(['git','restore','--source='+ref,'--',path],check=True)
+              run = subprocess.run([sys.executable,'-IB',tests],text=True,capture_output=True)
+              print('Source',version,'tests',test_version,run.stderr,flush=True)
+              failures = errors + int(windows)
+              assert 'Ran '+str(count)+' tests' in run.stderr
+              if failures:
+                  assert run.returncode == 1 and 'FAILED (failures='+str(failures)+')' in run.stderr
+                  if windows:
+                      assert 'FAIL: test_xcode_paths_with_spaces' in run.stderr
+              else:
+                  assert run.returncode == 0
+          PY
+      - name: Test the combined tree with the accepted change from 4536
+        run: |
+          git restore --source=HEAD -- tools/build-speed/measure.py tools/build-speed/test_measure.py
+          python -IB tools/build-speed/test_measure.py -v
       - name: Run real TelegramHost preflight with an absent engine
         run: |
           python -IB - <<'PY'
@@ -40,7 +56,7 @@ jobs:
               source = root / 'Probe.swift'
               original = b'func probe() {\n}\n'
               source.write_bytes(original)
-              for version, expected in [('63bd2a9e3', 0), ('HEAD', 1)]:
+              for version, expected in [('63bd2a9e3', 0), ('ba74cf7ba', 1)]:
                   subprocess.run(['git', 'restore', '--source='+version, '--', 'tools/build-speed/measure.py'],check=True)
                   out = root / version
                   run = subprocess.run([sys.executable,'-IB','tools/build-speed/measure.py','body','--site',str(source),'func probe() {','--engine',str(root/'absent'),'--out',str(out),'--runs','3'], capture_output=True,text=True)
