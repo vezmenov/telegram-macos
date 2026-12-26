@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -466,6 +467,30 @@ class BuildTests(unittest.TestCase):
             copied.unlink()
             self.assertEqual(self.helpers(), [])
             self.assertEqual(copied.read_text(), "one")
+
+    def test_helpers_describe_their_dependencies_together_and_share_one_answer(self):
+        both = Barrier(2)
+        asked = []
+
+        def describe(folder):
+            asked.append(folder.name)
+            if folder.name in ("Screens", "Loom"):
+                both.wait(timeout=5)
+            return self.describe(folder)
+
+        known = build.fingerprints(LinkedSources(describe))
+        self.assertTrue(all(known.values()))
+        self.assertCountEqual(asked, PACKAGES.keys())
+
+    def test_a_failed_description_rebuilds_only_the_affected_helper(self):
+        def describe(folder):
+            if folder.name == "Screens":
+                raise OSError("cannot describe Screens")
+            return self.describe(folder)
+
+        known = build.fingerprints(LinkedSources(describe))
+        self.assertFalse(known["Photos", "PhotoService"])
+        self.assertTrue(known["Films", "FilmService"])
 
     def test_a_dependency_that_is_no_folder_or_makes_nothing_is_an_error(self):
         sources = LinkedSources(self.describe)

@@ -8,6 +8,7 @@ import shutil
 import string
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
@@ -132,9 +133,9 @@ def tracked(path, exclude=stamp.LEFT_OUT):
     return found
 
 
-def fingerprint(sources, version, package, name):
+def fingerprint(sources, version, name):
     try:
-        manifests, folders, resources = sources.of(ROOT / "packages" / package, name)
+        manifests, folders, resources = sources.result()
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
         paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
         return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
@@ -147,8 +148,9 @@ def fingerprints(sources=None):
     UNRECORDED.clear()
     os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
-    sources.ask_together(ROOT / "packages" / package for package in HELPERS)
-    return {(package, name): fingerprint(sources, version, package, name) for package, names in HELPERS.items() for name in names}
+    with ThreadPoolExecutor(max_workers=len(HELPERS)) as pool:
+        pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name) for package, names in HELPERS.items() for name in names}
+        return {key: fingerprint(result, version, key[1]) for key, result in pending.items()}
 
 
 def is_ready(folder, name, known):
