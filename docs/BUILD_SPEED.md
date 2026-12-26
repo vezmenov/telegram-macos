@@ -27,6 +27,8 @@ Measure on the same machine, with the same Debug build command and the same Deri
 
 On Linux and Windows the same tool measures `packages/TelegramHost/build.py --only-app`, the way from a change to an app that can be started: `python3 -B tools/build-speed/measure.py <scenario> [<module>] --engine <folder> --out <folder> --runs 3`. Build once without `--only-app` before it, so that the helper programs are there. The files, modules and links come from the steps that SwiftPM prints; it prints no table of times. `--runs` works on the Mac too and prints the median and the range. Scenario f ends there before SwiftPM starts ([how](../packages/TelegramHost/README.md#build-and-run)); remove `last-build.json` from the build folder before each run to see what a build with work to do pays for planning.
 
+On Linux and Windows, omit `--out` to keep logs and `results.jsonl` in `packages/TelegramHost/.build/measurements`. For a different location, choose a folder outside the checkout and the staged engine. Opening a log among the sources makes even a no-op build see a change. On the Mac the default is still the current folder.
+
 Run a no-op build until it compiles nothing before the first measurement. After a change to compiler flags, the SDK or the project files, Xcode rebuilds the precompiled Clang modules and the C files that use them over several builds (157, 56, 32, 6, then 0 modules in one run); measurements taken during that ripple are wrong.
 
 To measure a package without building the app, `--xcode-package NAME` runs the Debug scheme `NAME` in `packages/NAME`. Use a probe in its dependency graph and a separate DerivedData folder. For example, to compare two edits to the same file in `LoomCore`:

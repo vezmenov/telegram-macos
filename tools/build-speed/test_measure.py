@@ -12,6 +12,9 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import measure
 
+sys.path.insert(0, os.path.join(measure.REPO, "packages", "TelegramHost"))
+import unchanged
+
 LOG = """[0/2] Write swift-version.txt
 [1/9] Emitting module SettingsUI
 [2/9] Compiling SettingsUI Privacy.swift
@@ -162,16 +165,26 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
                                shlex.quote(str(driver)) + ' "$@"\n')
             wrapper.chmod(0o755)
 
-    def measure_cli(self, target, *args, status=0):
+    def measure_cli(self, target, *args, status=0, default_output=False):
         folder_arg = "--dd" if sys.platform == "darwin" else "--engine"
+        output = [] if default_output else ["--out", str(self.out)]
         process = subprocess.run(
-            [sys.executable, "-B", str(self.script), *args, folder_arg, str(self.root),
-             "--out", str(self.out)],
+            [sys.executable, "-B", str(self.script), *args, folder_arg, str(self.root), *output], cwd=self.root,
             env=dict(os.environ, MEASURE_TEST_TARGET=target, MEASURE_TEST_STATUS=str(status)),
             capture_output=True, text=True,
         )
         if status == 0:
             self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+
+    def test_default_logs_do_not_change_the_inputs_of_the_next_host_build(self):
+        scratch = self.root / "packages/TelegramHost/.build"
+        scratch.mkdir()
+        before = unchanged.footprint([self.root])
+        self.measure_cli("Telegram", "noop", "--runs", "3", default_output=True)
+        self.out = self.root if sys.platform == "darwin" else scratch / "measurements"
+        if sys.platform != "darwin":
+            self.assertEqual(unchanged.footprint([self.root]), before)
+        self.assert_history([f"noop edit {i}" for i in range(1, 4)], ["Telegram"] * 3)
 
     def rows(self):
         return [json.loads(line) for line in (self.out / "results.jsonl").read_text().splitlines()]
@@ -184,7 +197,7 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
         for row, target in zip(rows, targets):
             expected = (f"Ld /tmp/{target}.o normal (in target '{target}')\n"
                         if sys.platform == "darwin" else f"[1/1] Linking {target}\n")
-            self.assertEqual(Path(row["log"]).read_text(), expected)
+            self.assertEqual((self.root / row["log"]).read_text(), expected)
             self.assertEqual(row["relinked"], [target + ".o" if sys.platform == "darwin" else target])
 
     def test_repeated_runs_keep_original_log(self):
