@@ -1,7 +1,7 @@
 name: Compare Git input listings on the helper graph
 on:
   push:
-    branches: [measure-stamp-inputs]
+    branches: [check-linux-stamp-inputs]
 permissions:
   contents: read
 jobs:
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, windows-2025]
+        runner: [ubuntu-24.04]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 16
     steps:
@@ -26,33 +26,17 @@ jobs:
       - name: Linux runner
         if: runner.os == 'Linux'
         run: lscpu | head -19 && free -b
-      - name: Windows runner
-        if: runner.os == 'Windows'
+      - name: Run tests and compare the build keys with Swift and plutil
         run: |
-          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
-          (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-      - name: Check the stamp tests on both revisions
-        shell: bash
-        run: |
-          git restore --source=9586b92d2 -- core-xprojects/stamp.py
-          python -IB core-xprojects/test_stamp.py -v
-          git restore -- core-xprojects/stamp.py
-          python -IB core-xprojects/test_stamp.py -v
-      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
-        if: always() && runner.os == 'Windows'
-        with:
-          swift-version: swift-6.4.4-release
-          swift-build: 6.4.4-RELEASE
-      - name: Compare all helper fingerprints and bundle names
-        if: always()
-        shell: bash
-        run: |
-          git restore -- core-xprojects/stamp.py
+          docker build -t test-tools - <<'IMAGE'
+          FROM swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+          RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 git
+          IMAGE
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD" test-tools bash -ec '
           swift --version
-          python -IB -u tools/build-speed/measure-stamps.py
-      - name: Host tests
-        if: always()
-        shell: bash
-        run: |
-          git restore -- core-xprojects/stamp.py
-          python -IB packages/TelegramHost/test_build.py
+          git --version
+          command -v plutil
+          python3 -IB core-xprojects/test_stamp.py -v
+          python3 -IB packages/TelegramHost/test_build.py -v
+          python3 -IB -u tools/build-speed/measure-stamps.py
+          '
