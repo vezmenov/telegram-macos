@@ -1,0 +1,25 @@
+name: Verify the Linux menu uninstaller
+on:
+  push:
+    branches: [verify-desktop-prefs]
+permissions:
+  contents: read
+jobs:
+  menu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install and remove a menu in an isolated profile
+        run: python3 -IB tools/package-app/check-menu-associations.py
+      - name: Linux packaging tests
+        run: python3 -IB tools/package-app/test_package.py LinuxPackageTests -v
+      - name: Run all packaging tests with Swift plutil
+        run: |
+          docker build -t test-tools - <<'IMAGE'
+          FROM swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+          RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 git libglib2.0-bin
+          IMAGE
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD" test-tools bash -ec 'command -v plutil && python3 -IB tools/package-app/test_package.py'
