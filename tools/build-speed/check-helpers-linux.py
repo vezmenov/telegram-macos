@@ -49,16 +49,13 @@ for folder, files in {
     (root / 'stamp').write_text('benchmark-only')
 before = sample(base)
 after = sample('HEAD')
-print('Serial', before[3])
-print('Concurrent', after[3])
 assert before[1:3] == after[1:3]
-expected = sorted(item[0] for item in before[3])
-assert len(expected) == len(set(expected))
-for label, file in [('unchanged', None), ('screen', 'packages/ChatUI/Sources/ChatUI/LoomChatRows.swift'), ('shared', 'packages/PlatformServices/Sources/PlatformServices/AudioResampler.swift')]:
-    if file:
-        path = Path(file)
-        original = path.read_bytes()
-        path.write_bytes(original + b'\n')
+for label, revision in [('previous', 'fb400507b4e70264100d06f407308a78361f4046'), ('updated', '3a3404d17fe4edf706da18a01c4537fdc6296fa9')]:
+    subprocess.run(['git','-C','packages/Loom','checkout','--detach',revision],check=True)
+    warm = sample(base)
+    assert warm[1:3] == sample('HEAD')[1:3]
+    expected = sorted(item[0] for item in warm[3])
+    assert len(expected) == len(set(expected))
     times = {base: [], 'HEAD': []}
     old = None
     for pair in range(3):
@@ -69,10 +66,11 @@ for label, file in [('unchanged', None), ('screen', 'packages/ChatUI/Sources/Cha
                 old = keys, bundles
             assert old == (keys, bundles)
             times[ref].append(elapsed)
-    changed = [k for k in keys if keys[k] != before[1][k]]
-    print(label, 'changed helpers', changed)
-    assert bool(changed) == (label == 'shared')
+    if label == 'previous':
+        previous = keys
+    else:
+        changed = [k for k in keys if keys[k] != previous[k]]
+        print('Loom update changed helpers', changed)
+        assert changed and keys == before[1]
     for ref, values in times.items():
         print(label, ref[:9], 'median/min/max', *(round(x, 3) for x in (statistics.median(values), min(values), max(values))))
-    if file:
-        path.write_bytes(original)

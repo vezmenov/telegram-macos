@@ -12,11 +12,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 5
+          fetch-depth: 6
       - name: Get the pinned Loom sources and Swift
         run: |
           git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
           git submodule status packages/Loom
+          git -C packages/Loom fetch --depth 1 https://github.com/TelegramMessenger/Loom.git fb400507b4e70264100d06f407308a78361f4046
           lscpu | head -26
           free -h
           docker build -t swift-helpers - <<'IMAGE'
