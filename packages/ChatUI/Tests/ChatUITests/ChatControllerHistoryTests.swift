@@ -225,6 +225,17 @@ extension ChatHistoryMediaModeTests {
         XCTAssertGreaterThan(heights[1], heights[0] + 200)
     }
 
+    func testAChatIsLaidOutOnlyForAChangeWhenItOpens() throws {
+        let chat = try makeChat()
+        chat.seed([anna], [message(1, in: anna)])
+        chat.push(anna)
+        var layouts = 0
+        chat.chat.genericView.screenHost.onEvent = { name, _ in layouts += name == "anchor" ? 1 : 0 }
+        XCTAssertTrue(chat.reach { !chat.history.isEmpty })
+        chat.settle()
+        XCTAssertLessThan(layouts, 8)
+    }
+
     func testChatPagesToTheStartInPlaceAndReturnsToTheNewest() throws {
         let chat = try openAnna()
         XCTAssertEqual(chat.ids, Array(351 ... 400))

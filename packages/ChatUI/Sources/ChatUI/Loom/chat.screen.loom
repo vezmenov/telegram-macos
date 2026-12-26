@@ -697,6 +697,7 @@ on chrome(f, bar, move) {
 
 state slide = ["y": 0, "d": 0, "c": "easeOut", "n": 0]
 state placing = ["d": 0, "c": "easeOut"]
+state placedFor = nil
 state topics = [0, 0, 0, 0]
 state headerArea = [0, 0, 0, 0]
 
@@ -731,6 +732,12 @@ func panelWidths(g, plan) = map(g.panels ?? [], p => plan.pinned != nil && p.key
 func leavesStack(next) = next.inline.shown && next.inline.slot.key != inline.slot.key && stack.shown && headerContains(stack, next.inline.slot.key) && (stack.animated != false || stack.immediateSlot != nil)
 func leavesInline(next) = inline.shown && next.inline.slot.key != inline.slot.key && headerContains(next.stack, inline.slot.key) && inline.animated != false
 
+on placeable(f, bar) {
+    let facts = panelFacts(f)
+    measureBar(facts, bar)
+    emit("screenResult", ["changed": placing.d > 0 || resolved(facts) != placedFor])
+}
+
 on place(f, bar, move) {
     let d = moveDuration(move)
     let c = move.curve ?? "easeOut"
@@ -752,6 +759,7 @@ on place(f, bar, move) {
 
 func placeScreen(facts, g, plan, next, d, c) {
     laidOut = facts
+    placedFor = g
     let shift = wallpaperTop(wall) - wallpaperTop(plan.wallpaper)
     if d > 0 && shift != 0 {
         slide = ["y": shift, "d": d, "c": slideCurve(c), "n": slide.n + 1]

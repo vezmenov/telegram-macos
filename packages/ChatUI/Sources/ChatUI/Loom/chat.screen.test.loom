@@ -81,6 +81,25 @@ test "a status that leaves the bar in place needs no new layout" {
     expectEvent("headerResult", args: [["fits": false]])
 }
 
+test "the screen is laid out again only when something it is placed by has changed" {
+    handle("initialScreen", args: [900, 700, 62, false, [:]])
+    handle("placeable", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]]])
+    expectEvent("screenResult", args: [["changed": true]], count: 1)
+    handle("place", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], ["duration": 0.2, "curve": "easeOut"]])
+    handle("placeable", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]]])
+    expectEvent("screenResult", args: [["changed": true]], count: 2)
+    handle("place", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], nil])
+    handle("placeable", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]]])
+    expectEvent("screenResult", args: [["changed": false]], count: 1)
+    handle("placeable", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 90, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]]])
+    expectEvent("screenResult", args: [["changed": true]], count: 3)
+    handle("placeable", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "typing", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]]])
+    expectEvent("screenResult", args: [["changed": true]], count: 4)
+    handle("wallpaper", args: [["colors": ["#000000FF"], "pattern": ""]])
+    handle("placeable", args: [["w": 500, "h": 700, "panels": [["key": "p1", "kind": "pinned"]], "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 500, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]]])
+    expectEvent("screenResult", args: [["changed": true]], count: 5)
+}
+
 test "a compact title that a longer status would widen needs a new layout" {
     handle("initialScreen", args: [900, 700, 62, false, [:]])
     handle("place", args: [["w": 900, "h": 700, "windowHeight": 700, "shadowX": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "hasHistory": true], ["w": 900, "inset": 12, "back": true, "search": true, "preview": false, "avatar": 32, "companions": 0, "titled": true, "titleText": "Ann", "statusText": "online", "look": ["background": [1, 1, 1, 1], "chatTheme": false, "dark": false]], nil])

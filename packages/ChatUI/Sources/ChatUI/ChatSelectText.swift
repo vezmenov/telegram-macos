@@ -334,10 +334,6 @@ struct ChatMessageDragSelection {
     let selecting: Bool
     private(set) var changedIds: Set<MessageId> = []
 
-    init(selecting: Bool) {
-        self.selecting = selecting
-    }
-
     mutating func record(from before: Set<MessageId>, to after: Set<MessageId>) {
         if let changed = ChatHistoryTextSelectionLoom.changedMessages(changedIds, before: before, after: after, selecting: selecting) {
             changedIds = changed

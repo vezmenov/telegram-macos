@@ -180,7 +180,7 @@ public final class ChatControllerView: ChatInputDelegate {
         var laidWidth: CGFloat = 0
         view.onHostLayout = { [weak self] in
             guard let self else { return }
-            updateLayout()
+            if screenLayout?.request("placeable", screenFacts)?["changed"]?.isTruthy == true { updateLayout() }
             guard laidWidth != frame.width else { return }
             laidWidth = frame.width
             syncHistoryInset(inputView.height(for: laidWidth))
