@@ -19,7 +19,10 @@ if sys.argv[1:2] == ['observe']:
         if event == 'os.scandir':
             counts['scans'] += 1
         elif event == 'subprocess.Popen':
-            counts['tools'].append(Path(args[0]).name)
+            # On Windows Python gives the command line and may omit the executable.
+            command = args[1]
+            tool = args[0] or (command.split()[0] if isinstance(command, str) else command[0])
+            counts['tools'].append(Path(tool).stem)
     sys.addaudithook(observe)
     try:
         runpy.run_path(script, run_name='__main__')

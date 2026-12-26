@@ -22,7 +22,8 @@ jobs:
         run: |
           git -c core.longpaths=true -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom submodules/libprisma
           git init -q submodules/telegram-ios
-          git -C submodules/telegram-ios fetch -q --depth 1 https://github.com/TelegramMessenger/Telegram-iOS.git d97259c9d03100d284a1a1fe1da3428795872cfc
+          git -C submodules/telegram-ios remote add origin https://github.com/TelegramMessenger/Telegram-iOS.git
+          git -C submodules/telegram-ios fetch -q --depth 1 origin d97259c9d03100d284a1a1fe1da3428795872cfc
           git -C submodules/telegram-ios -c core.longpaths=true checkout -q --detach FETCH_HEAD
           git submodule status packages/Loom submodules/libprisma submodules/telegram-ios
       - name: Linux runner
