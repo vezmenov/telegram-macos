@@ -1,0 +1,25 @@
+name: Check file change times on Windows build inputs
+on:
+  push:
+    branches: [measure-windows-change-time]
+permissions:
+  contents: read
+jobs:
+  dates:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Pinned Loom sources
+        shell: bash
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git submodule status packages/Loom
+      - name: Compare last-write, creation and change times on NTFS
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+          Get-Volume -DriveLetter (Get-Location).Drive.Name | Select-Object FileSystem
+          python -IBu tools/build-speed/measure-file-times.py
