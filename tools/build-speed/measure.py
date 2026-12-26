@@ -148,7 +148,7 @@ def count_xcode(text):
         "swift_files": len(set(path for path, _ in compiled)),
         "modules_rebuilt": len(set(re.findall(r"^SwiftEmitModule normal \S+ .*?\(in target '([^']+)'", text, re.M))),
         "targets_relinked": len(links),
-        "relinked": [os.path.basename(link).replace(r"\ ", " ") for link in links],
+        "relinked": [link.rsplit("/", 1)[-1].replace(r"\ ", " ") for link in links],
         "compiled_per_target": dict(sorted(per_target.items(), key=lambda item: -item[1])),
         "timing": {name: [int(tasks), float(seconds)] for name, tasks, seconds in timing},
     }
