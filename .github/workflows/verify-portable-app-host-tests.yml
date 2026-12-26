@@ -1,0 +1,108 @@
+name: Verify the portable app host tests on Windows and Linux
+on:
+  push:
+    branches: [verify-portable-app-host-tests]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  apps:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            folder: src
+          - os: windows-2025
+            folder: clean checkout
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+          path: ${{ matrix.folder }}
+      - name: Compare the runner with the unmodified list
+        run: |
+          git rev-parse HEAD
+          git show 38ec580c8062125a154114f7789dc124a7e13459:tools/test-linux-parsers >tools/original-runner
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            if python -IB tools/original-runner --submodules LoomAppsTests >before.log 2>&1; then exit 1; fi
+            cat before.log
+            grep -F "unknown suite: LoomAppsTests" before.log
+          else
+            python -IB tools/original-runner --submodules LoomAppsTests
+          fi
+          python -IB tools/check-app-host-selection.py
+          python -IB tools/test-linux-parsers --submodules LoomAppsTests
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git submodule status packages/Loom
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Run the registered suite with Swift on Windows
+        if: runner.os == 'Windows'
+        run: python -IBu tools/test-linux-parsers LoomAppsTests
+      - name: Run the registered suite with the isolated Linux image
+        if: runner.os == 'Linux'
+        run: |
+          docker pull --quiet "$SWIFT_IMAGE"
+          tools/test-linux-parsers LoomAppsTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+      - name: Inspect xUnit files and verify smoke tests ran
+        if: always()
+        run: |
+          python -IB - <<'PY'
+          import pathlib, sys, xml.etree.ElementTree as ET
+          for package in ('LoomApps', 'LoomCompilerXPC', 'LoomTelegramAPI'):
+              for system in ('linux', 'windows'):
+                  assert not pathlib.Path("packages", package + "." + system).exists(), package
+          print("Temporary directories cleaned up")
+          cases = [case for xml in pathlib.Path('.build').glob('*-parsers/LoomAppsTests*.xml') for case in ET.parse(xml).iter('testcase')]
+          smoke = set()
+          for case in cases:
+              name = case.get('name')
+              print(case.get('classname'), name, [child.tag for child in case])
+              if 'LoomAppsSmokeTests' in case.get('classname','') and case.find('skipped') is None:
+                  smoke.add(name)
+          skips = {c.get('name') for c in cases if c.find('skipped') is not None}
+          print("Report cases", len(cases), "skipped", sorted(skips), "executed smoke tests", len(smoke))
+          assert all(c.find('failure') is None and c.find('error') is None for c in cases)
+          if sys.platform == 'win32':
+              assert skips <= {'testAppHasAWindowThatFollowsClicksAndEndsTheAppWhenItCloses', 'testRefusesSymlinks'}
+          else:
+              assert not skips
+          assert {'testThemeChangeReachesTheRunningApp', 'testDemoAppReadsTheChatListThroughTelegramAndOpensAChat', 'testDeveloperToolsCreateRunEditInspectAndStopAnApp', 'testRunningAChangedAppAsksAgainAndRestartsIt', 'testUngrantedReadsGetNothingAndACrashedAppLeavesTelegramRunning'} <= smoke
+          PY
+          git diff --exit-code -- packages tools/test-linux-parsers
+      - name: Runner unit tests
+        if: always()
+        run: python -X utf8 -IB tools/tests/test_linux_parsers.py
+  original-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 38ec580c8062125a154114f7789dc124a7e13459
+          persist-credentials: false
+      - name: Check the original suite with the same Swift image
+        shell: bash
+        run: |
+          git rev-parse HEAD
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git submodule status packages/Loom
+          docker pull --quiet "$SWIFT_IMAGE"
+          if tools/test-linux-parsers LoomAppsTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE" > "$RUNNER_TEMP/old.log" 2>&1; then
+            tail -25 "$RUNNER_TEMP/old.log"
+            exit 1
+          fi
+          tail -32 "$RUNNER_TEMP/old.log"
+          grep -F "Build input file cannot be found: '/usr/bin/python3'" "$RUNNER_TEMP/old.log"
