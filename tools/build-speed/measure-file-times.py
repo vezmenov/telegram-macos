@@ -65,17 +65,26 @@ with tempfile.TemporaryDirectory(prefix="swift inputs ") as scratch:
     after = list(map(changed, files))
     print("Batch with original modification dates, changed:", sum(a != b for a, b in zip(previous, after)), "of", len(files))
     print("Batch with only reads, changed:", sum(a != changed(p) for p,a in zip(files, after)))
-    hits = 0
+    hits = reads = 0
     for i in range(128):
         old = changed(source)
+        previous_bytes = source.read_bytes()
         overwrite(source, b'print("one")\n' if i%2==0 else b'print("two")\n')
         hits += old != changed(source)
+        reads += previous_bytes != source.read_bytes()
     print("Consecutive in-place writes detected:", hits, "of 128")
+    print("Consecutive changed contents:", reads, "of 128")
+    assert reads == 128
     # Measure reads of actual checkout files, including the pinned Loom submodule.
     paths = []
     for base, dirs, names in os.walk(Path.cwd()):
         dirs[:] = [d for d in dirs if d not in unchanged.LEFT_OUT]
         paths.extend(os.path.join(base, name) for name in names if name not in unchanged.LEFT_OUT)
+    # Skip only dangling links in the two direct read probes. The original
+    # production scan still walks the whole tree with its own link handling.
+    broken = [p for p in paths if os.path.islink(p) and not os.path.exists(p)]
+    print("Links with missing targets:", len(broken))
+    paths = sorted(set(paths).difference(broken))
     print("Checkout files, bytes:", len(paths), sum(os.stat(p).st_size for p in paths))
     def dates():
         return [changed(name) for name in paths]
