@@ -26,7 +26,7 @@ with TemporaryDirectory() as tmp:
 sizes = []
 for root, dirs, files in os.walk('.'):
     dirs[:] = [d for d in dirs if d not in unchanged.LEFT_OUT]
-    sizes.extend(os.path.getsize(os.path.join(root, name)) for name in files)
+    sizes.extend(os.lstat(os.path.join(root, name)).st_size for name in files)
 print('Files and bytes', len(sizes), sum(sizes))
 base = {check: check.footprint(['.']) for check in scans}
 times = {check: [] for check in scans}
