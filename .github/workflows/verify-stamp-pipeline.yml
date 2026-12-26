@@ -1,0 +1,58 @@
+name: Measure helper updates including SwiftPM
+on:
+  push:
+    branches: [verify-stamp-pipeline]
+permissions:
+  contents: read
+jobs:
+  listing:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 5
+      - name: Pinned Loom checkout
+        shell: bash
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git -C packages/Loom fetch -q --depth 1 https://github.com/TelegramMessenger/Loom.git 42315e23ea105ddde85fe1170bf2dbfbb947a71f
+          git submodule status packages/Loom
+          git --version
+      - name: Linux runner
+        if: runner.os == 'Linux'
+        run: lscpu | head -19 && free -b
+      - name: Windows runner
+        if: runner.os == 'Windows'
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Measure release helper fingerprints including swift package describe
+        shell: bash
+        run: |
+          swift --version
+          python -IB -u tools/build-speed/measure-helper-pipeline.py
+      - name: Verify the Git and build tests on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python -IB core-xprojects/test_stamp.py
+          python -IB packages/TelegramHost/test_build.py
+      - name: Verify the Git and build tests on Linux
+        if: runner.os == 'Linux'
+        run: |
+          docker build -t test-tools - <<'IMAGE'
+          FROM swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+          RUN apt-get update -qq && apt-get install -y --no-install-recommends python3 git
+          IMAGE
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp --volume "$PWD:$PWD" --workdir "$PWD" test-tools bash -ec 'python3 -IB core-xprojects/test_stamp.py && python3 -IB packages/TelegramHost/test_build.py'
