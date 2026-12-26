@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 4
+          fetch-depth: 8
           persist-credentials: false
           path: ${{ matrix.folder }}
       - name: Compare the runner with the unmodified list
@@ -61,9 +61,14 @@ jobs:
         run: |
           python -IB - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
+          for package in ('LoomWidgets', 'LoomCompilerXPC', 'LoomTelegramAPI'):
+              for system in ('linux', 'windows'):
+                  assert not pathlib.Path("packages", package + "." + system).exists(), package
+          print('Temporary test directories cleaned up')
           cases = [case for xml in pathlib.Path('.build').glob('*-parsers/LoomWidgetsTests*.xml') for case in ET.parse(xml).iter('testcase')]
           for case in cases:
               print(case.get('classname'), case.get('name'), [child.tag for child in case])
           assert cases and all(all(case.find(tag) is None for tag in ('failure','error','skipped')) for case in cases)
           PY
+          git diff --exit-code -- packages tools/test-linux-parsers
           python -X utf8 -IB tools/tests/test_linux_parsers.py
