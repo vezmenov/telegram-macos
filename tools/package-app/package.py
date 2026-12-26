@@ -91,7 +91,22 @@ forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     rm -f "$applications/$1"
     links=$(readlink -f "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" || :)
-    [ ! -w "$links" ] || sed -i -e "/^x-scheme-handler\/tg=/{s/\([=;]\)$1\(;\|\$\)/\1/;/=\$/d;}" "$links"
+    [ -w "$links" ] || return 0
+    id=$(printf '%s\n' "$1" | sed 's/\./[.]/g')
+    sed -i -E '
+        /^[[:blank:]]*\[/h
+        /^[[:blank:]]*x-scheme-handler\/tg[[:blank:]]*=/!b
+        x
+        /^[[:blank:]]*\[(Default Applications|Added Associations)\][[:space:]]*$/!{x;b;}
+        x
+        :remove
+        s/([=;])[[:blank:]]*'"$id"'[[:blank:]]*(;|$)/\1/
+        t changed
+        b
+        :changed
+        /=[[:space:]]*$/d
+        b remove
+    ' "$links"
 }
 listed=$(started_by @ENTRY@)
 case ${1-} in

@@ -998,6 +998,19 @@ class LinuxPackageTests(unittest.TestCase):
                     self.assertEqual((entry.exists(), own.exists()), (bool(owner), bool(owner)))
                     self.assertEqual(links.read_text(), listed if owner else left)
 
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_keeps_similar_handler_ids_and_the_users_opt_out(self):
+        self.installed()
+        handler, other = "org.telegram.LinkHandler.tg.desktop", "org.telegram.LinkHandler-tg.desktop"
+        self.put(f"data/applications/{handler}", f"[Desktop Entry]\nTryExec={self.output}/Telegram\n")
+        tg = "x-scheme-handler/tg"
+        removed = f"[Removed Associations]\n{tg}=telegram.desktop;\n"
+        links = self.put("config/mimeapps.list", f"[Default Applications]\n{tg}={other};{handler};\n"
+                         f"[Added Associations]\n{tg}={handler};{handler};{other};\n{removed}")
+        self.assertEqual(self.script("uninstall").returncode, 0)
+        self.assertEqual(links.read_text(), f"[Default Applications]\n{tg}={other};\n"
+                         f"[Added Associations]\n{tg}={other};\n{removed}")
+
     def started(self):
         return (self.root / "started").read_text().split() if (self.root / "started").exists() else []
 

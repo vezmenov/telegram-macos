@@ -14,3 +14,5 @@ jobs:
           persist-credentials: false
       - name: Install and remove a menu in an isolated profile
         run: python3 -IB tools/package-app/check-menu-associations.py
+      - name: Linux packaging tests
+        run: python3 -IB tools/package-app/test_package.py
