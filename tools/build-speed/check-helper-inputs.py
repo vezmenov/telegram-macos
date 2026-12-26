@@ -35,7 +35,7 @@ loom = Path('packages/Loom')
 assert subprocess.check_output(['git','-C',loom,'rev-parse','HEAD'],text=True).strip() == current
 assert subprocess.check_output(['git','rev-parse','HEAD:packages/Loom'],text=True).strip() == current
 tools = ['core-xprojects/stamp.py','packages/TelegramHost/build.py','packages/TelegramHost/linked.py']
-versions = ['dd729431c','c0913b9af']
+versions = ['dd729431c','122cede5f']
 def select(version):
     subprocess.run(['git','restore','--source='+version,'--',*tools],check=True)
 def read(version,graph):
@@ -54,7 +54,7 @@ def compare(case,graph):
     _, same = read(versions[1],graph)
     print('graph',case,'helpers',len(ref[0]),'SwiftPM descriptions',ref[2],'different keys',changes(ref,same))
     assert ref == same
-    for pair in range(4):
+    for pair in range(6):
         for version in versions[::1 if pair%2==0 else -1]:
             elapsed,values = read(version,graph)
             assert values == ref
