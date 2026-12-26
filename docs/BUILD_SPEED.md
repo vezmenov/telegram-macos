@@ -178,6 +178,8 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-26 | 47e1dad533 | c: private body in `ChatListUI` | 27.2 s (26.7–28.0) | 1 | 1 | 3 | Same rounds. |
 | 2026-12-26 | 47e1dad533 | c: private body in `SettingsUI` | 27.3 s (25.2–28.5) | 1 | 1 | 3 | Same rounds. |
 | 2026-12-26 | 47e1dad533 | Check SharedCore Libraries after a relink, `nm -Uj` → `nm -Ujp` | 1.717 → 0.763 s | | | | Full check on the same 335 MiB arm64 `Telegram.debug.dylib`, six warm runs each (1.702–1.775 and 0.754–0.774 s). Same Mac. A matching stamp skips this check. |
+| 2026-12-26 | fe58075ac → e292c81da | Linux x64, helper fingerprint check after a ChatUI edit | 8.517 → 4.767 s | | | | [Three warm runs](https://github.com/vezmenov/telegram-macos/actions/runs/51996244378), 8.317–8.773 and 4.700–4.858 s. Swift 6.4.4, EPYC 9V74, 4 vCPUs, 15 GiB. Both versions read the same 22 packages and returned the same 16 fingerprints. Native file markers enabled all helper targets for this measurement of manifest and source reads alone. |
+| 2026-12-26 | fe58075ac → e292c81da | Windows x64, same helper check after a ChatUI edit | 34.591 → 21.277 s | | | | [Three warm runs](https://github.com/vezmenov/telegram-macos/actions/runs/51996354035), 33.096–36.660 and 21.214–24.670 s. Swift 6.4.4, AMD family 25, 4 vCPUs, 16 GiB. Same fixture, 22 packages and 15 identical helper fingerprints. |
 
 ## 5. Next ideas
 
