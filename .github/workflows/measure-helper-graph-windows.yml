@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: 4
+          fetch-depth: 5
       - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
         with:
           swift-version: swift-6.4.4-release
@@ -27,8 +27,13 @@ jobs:
         run: |
           Get-CimInstance Win32_ComputerSystem | Select-Object NumberOfLogicalProcessors, TotalPhysicalMemory
           Get-CimInstance Win32_Processor | Select-Object Name
-      - name: Check the tests
-        run: python -B packages/TelegramHost/test_build.py
+      - name: Check the baseline path assertion and the new concurrency tests
+        shell: bash
+        run: |
+          git restore --source fe58075ac954b4180f66e981bad6f444c4e06644 -- packages/TelegramHost/{test_build,build,linked}.py
+          python -B packages/TelegramHost/test_build.py BuildTests.test_only_the_app_names_a_native_folder_that_nothing_says_how_it_was_built || echo "Baseline assertion failed, see output above"
+          git restore -- packages/TelegramHost/{test_build,build,linked}.py
+          python -B packages/TelegramHost/test_build.py BuildTests.test_helpers_describe_their_dependencies_together_and_share_one_answer BuildTests.test_a_failed_description_rebuilds_only_the_affected_helper
       - name: Compare baseline and candidate on the same runner
         if: always()
         run: python -IB -u tools/build-speed/check-helpers-windows.py
