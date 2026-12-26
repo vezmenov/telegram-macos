@@ -1,0 +1,19 @@
+name: Verify build measurement tests on Linux and Windows
+on:
+  push:
+    branches: [check-measurement-tests]
+permissions:
+  contents: read
+jobs:
+  record:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python -IB tools/build-speed/test_measure.py -v
