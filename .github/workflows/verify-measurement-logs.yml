@@ -1,0 +1,29 @@
+name: Check repeated no-op measurements against a warm host build record
+on:
+  push:
+    branches: [verify-measurement-logs]
+permissions:
+  contents: read
+jobs:
+  record:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Exercise measure.py and build.py together
+        run: python -IB tools/build-speed/check-noop.py
+      - name: Exercise log history, edits, parsing and probe restoration
+        if: always()
+        run: python -IB tools/build-speed/test_measure.py -v
