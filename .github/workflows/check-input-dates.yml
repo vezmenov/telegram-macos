@@ -1,0 +1,27 @@
+name: Check an edit that keeps a Swift source's byte count and timestamp
+on:
+  push:
+    branches: [verify-build-input-dates]
+permissions:
+  contents: read
+jobs:
+  record:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check record decisions before installing the compiler
+        run: python -IB tools/build-speed/check-record.py
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Compare the selected program with a fresh Swift build
+        run: python -IB tools/build-speed/check-record.py --swift
