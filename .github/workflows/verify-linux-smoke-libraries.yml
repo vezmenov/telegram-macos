@@ -1,0 +1,21 @@
+name: Check the Linux archive with and without a bundled rendering library
+on:
+  push:
+    branches: [verify-linux-smoke-libraries]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 6
+      - name: Package and run the archives on Ubuntu
+        run: |
+          uname -m
+          lsb_release -ds
+          test -e /usr/lib/x86_64-linux-gnu/libasound.so.2
+          python3 -IBu tools/package-app/check-smoke-libraries.py before
