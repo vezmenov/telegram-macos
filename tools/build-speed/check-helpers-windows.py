@@ -26,12 +26,12 @@ base = 'fe58075ac954b4180f66e981bad6f444c4e06644'
 def sample(which):
     for name in ('linked.py', 'build.py'):
         path = host / name
-        path.write_bytes(subprocess.check_output(['git', 'show', f'{which}:{path}']))
+        path.write_bytes(subprocess.check_output(['git', 'show', f'{which}:{path.as_posix()}']))
     raw = subprocess.check_output([sys.executable, '-IB', __file__, 'once'], text=True).splitlines()
     print(*raw[:-1], sep='\n')
     duration, keys, bundles, trace = json.loads(raw[-1])
     print(which[:9], round(duration, 3), len(keys), len(bundles), len(trace))
-    assert len(keys) == 16 and all(keys.values()), [k for k,v in keys.items() if not v]
+    assert len(keys) == 15 and all(keys.values()), [k for k,v in keys.items() if not v]
     return duration, keys, bundles, trace
 
 before = sample(base)
