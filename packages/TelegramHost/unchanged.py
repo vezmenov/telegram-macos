@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import stat
 from contextlib import suppress
 
 LEFT_OUT = (".git", ".build")
@@ -9,6 +10,7 @@ OF_THE_TERMINAL = ("_", "PWD", "OLDPWD", "SHLVL", "SSH_AUTH_SOCK", "SSH_CLIENT",
 
 def footprint(folders, left_out=()):
     digest, seen, waiting = hashlib.sha256(), {os.path.realpath(path) for path in left_out}, [os.path.realpath(folder) for folder in folders]
+    buffer = memoryview(bytearray(256 * 1024)) if os.name == "nt" else None
     while waiting:
         folder = waiting.pop()
         if folder in seen or not os.path.isdir(folder):
@@ -28,6 +30,11 @@ def footprint(folders, left_out=()):
             else:
                 info = entry.stat(follow_symlinks=not linked or os.path.exists(path))
                 digest.update(f"{info.st_size} {info.st_mtime_ns} {info.st_ctime_ns}\0".encode())
+                # On Windows st_ctime records creation. A save can preserve size and mtime.
+                if buffer is not None and stat.S_ISREG(info.st_mode):
+                    with open(entry.path, "rb", buffering=0) as source:
+                        while count := source.readinto(buffer):
+                            digest.update(buffer[:count])
     return digest.hexdigest()
 
 

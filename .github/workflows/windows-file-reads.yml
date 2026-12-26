@@ -1,0 +1,34 @@
+name: Compare file reads for Windows build records
+on:
+  push:
+    branches: [verify-windows-file-reads]
+permissions:
+  contents: read
+jobs:
+  reads:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 6
+      - name: Pinned Loom sources and baseline
+        shell: bash
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git submodule status packages/Loom
+          git show 696c3c81b:packages/TelegramHost/unchanged.py > "$RUNNER_TEMP/original_record.py"
+      - name: Compare the same checkout and matching byte streams
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+          python -IBu tools/build-speed/compare-reads.py
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Check the CLI with Swift source and output changes
+        run: python -IBu tools/build-speed/check-same-size.py
+      - name: Test the host build script
+        run: python -IB packages/TelegramHost/test_build.py -v

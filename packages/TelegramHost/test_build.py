@@ -998,6 +998,22 @@ class ChannelTests(unittest.TestCase):
 
 
 class RecordTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows reports creation time in st_ctime")
+    def test_record_rejects_same_size_writes_with_the_original_timestamp(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source, product, record = Path(folder, "source/Chat.swift"), Path(folder, "out/Telegram.exe"), Path(folder, "last-build.json")
+            for file in (source, product):
+                file.parent.mkdir()
+                file.write_bytes(b"one")
+            for file in (source, product):
+                key = build.unchanged.inputs([source.parent], [])
+                build.unchanged.finish(record, key, [product.parent], product)
+                self.assertEqual(build.unchanged.program(record, key), str(product))
+                info = file.stat()
+                file.write_bytes(b"two")
+                os.utime(file, ns=(info.st_atime_ns, info.st_mtime_ns))
+                self.assertIsNone(build.unchanged.program(record, build.unchanged.inputs([source.parent], [])))
+
     def test_a_record_holds_until_a_source_or_a_product_changes(self):
         with tempfile.TemporaryDirectory() as folder:
             source, product, record = Path(folder, "sources/Chat.swift"), Path(folder, "sources/products/Telegram"), Path(folder, "last-build.json")
