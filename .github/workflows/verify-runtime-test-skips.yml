@@ -1,4 +1,4 @@
-name: Check XCTest skips in the portable runner
+name: Compare ZIP results with and without runtime skip accounting
 on:
   push:
     branches: [verify-runtime-test-skips]
@@ -12,8 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            folder: src
           - os: windows-2025
             folder: clean checkout
     runs-on: ${{ matrix.os }}
@@ -34,29 +32,22 @@ jobs:
           swift-version: swift-6.4.4-release
           swift-build: 6.4.4-RELEASE
 
-      - name: Run the same SwiftPM process with skipped, mixed and failing tests
+
+      - name: Compare the unmodified command and current runner with the same build
         run: |
-          git rev-parse HEAD
-          prefix=""
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            docker pull --quiet "$SWIFT_IMAGE"
-            prefix="docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
-          fi
-          python -X utf8 -IBu tools/verify-runtime-skips.py "$prefix" >cases.log 2>&1 || { tail -35 cases.log | cut -c1-400; exit 1; }
-          grep -E '^CHECK|^Test Case .* skipped ' cases.log
-          grep -F 'EXPECTED_DIAGNOSTIC' cases.log | cut -c1-260
-      - name: Check two existing suites
-        if: always()
-        run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            tools/test-linux-parsers CallDeviceRoutingTests ZipArchiveTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
-          else
-            python -IBu tools/test-linux-parsers CallDeviceRoutingTests ZipArchiveTests
-          fi
-          git diff --exit-code -- packages
-      - name: Test the runner
-        if: always()
-        run: |
-          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
-          git submodule status packages/Loom
-          python -X utf8 -IB tools/tests/test_linux_parsers.py
+          git show e6a84c7df4b19cbbfa17283a608d474df01f9a2c:tools/test-linux-parsers > tools/original-runner
+          git diff --exit-code e6a84c7df4b19cbbfa17283a608d474df01f9a2c HEAD -- packages/BoundedInflate
+          python -X utf8 -IBu - <<'PY'
+          import pathlib, subprocess, sys, xml.etree.ElementTree as ET
+          report=pathlib.Path('.build/windows-parsers/ZipArchiveTests.xml')
+          results=[]
+          for command in ["tools/original-runner","tools/test-linux-parsers"]:
+              print(command, flush=True)
+              code=subprocess.run([sys.executable,"-IBu",command,"ZipArchiveTests"]).returncode
+              cases=list(ET.parse(report).iter("testcase"))
+              failures=sorted(c.get("name") for c in cases if any(c.find(tag) is not None for tag in ("error","failure")))
+              print("RESULT",command,code,len(cases),failures,flush=True)
+              results.append((code,sorted(c.get("name") for c in cases),failures))
+          assert results[0]==results[1] and results[0][1]
+          print("Both commands reported the same exit code, test names and failures.",flush=True)
+          PY
