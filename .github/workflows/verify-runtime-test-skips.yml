@@ -1,0 +1,62 @@
+name: Check XCTest skips in the portable runner
+on:
+  push:
+    branches: [verify-runtime-test-skips]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  report:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            folder: src
+          - os: windows-2025
+            folder: clean checkout
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+          path: ${{ matrix.folder }}
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+
+      - name: Run the same SwiftPM process with skipped, mixed and failing tests
+        run: |
+          git rev-parse HEAD
+          prefix=""
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            docker pull --quiet "$SWIFT_IMAGE"
+            prefix="docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+          fi
+          python -X utf8 -IBu tools/verify-runtime-skips.py "$prefix" >cases.log 2>&1 || { tail -35 cases.log | cut -c1-400; exit 1; }
+          grep -E '^CHECK|^Test Case .* skipped ' cases.log
+          grep -F 'EXPECTED_DIAGNOSTIC' cases.log | cut -c1-260
+      - name: Check two existing suites
+        if: always()
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            tools/test-linux-parsers CallDeviceRoutingTests ZipArchiveTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+          else
+            python -IBu tools/test-linux-parsers CallDeviceRoutingTests ZipArchiveTests
+          fi
+          git diff --exit-code -- packages
+      - name: Test the runner
+        if: always()
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git submodule status packages/Loom
+          python -X utf8 -IB tools/tests/test_linux_parsers.py
