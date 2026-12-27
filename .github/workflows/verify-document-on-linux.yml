@@ -1,0 +1,80 @@
+name: Check the 25 package list and exercise document recognition on Ubuntu
+on:
+  push:
+    branches: [verify-document-on-linux]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm the widget client is absent in a clean checkout
+        run: |
+          git show -s --format=%H HEAD^
+          git diff --exit-code HEAD^ HEAD -- packages tools/test-linux-packages tools/test-linux-parsers .github/workflows/isolated-parsers-linux.yml
+          python3 -IB tools/tests/test_linux_packages.py
+          docker pull --quiet "$SWIFT_IMAGE"
+          docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE swift package --package-path packages/WidgetRenderXPC dump-package > "$RUNNER_TEMP/before.json"
+          python3 -c 'import json,sys; targets = [t["name"] for t in json.load(open(sys.argv[1]))["targets"]]; print(targets); assert "WidgetRenderXPC" not in targets' "$RUNNER_TEMP/before.json"
+      - name: Build whole packages
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom third-party/widget-sandbox
+          docker build --tag swift-packages - <<EOF
+          FROM $SWIFT_IMAGE
+          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          EOF
+          set -o pipefail
+          tools/test-linux-packages --base HEAD^ --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD swift-packages" | tee "$RUNNER_TEMP/packages.log"
+      - name: Check that the Linux build contains both widget products and generated app data
+        if: always()
+        run: |
+          set -eu
+          git submodule status packages/Loom third-party/widget-sandbox
+          docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD swift-packages swift package --package-path packages/WidgetRenderXPC dump-package > "$RUNNER_TEMP/after.json"
+          python3 -c 'import json,sys; targets = [t["name"] for t in json.load(open(sys.argv[1]))["targets"]]; print(targets); assert {"WidgetRenderXPC","WidgetRenderProcessTests"}.issubset(targets)' "$RUNNER_TEMP/after.json"
+          for name in WidgetRenderXPC WidgetRenderContract; do
+            result=$(find .build/linux-packages/WidgetRenderXPC -name "$name.swiftmodule" | head -1)
+            echo "$result"
+            test -s "$result"
+          done
+          for package in LoomApps LoomWidgets; do
+            result=$(find ".build/linux-packages/$package" -name AppData.swift | head -1)
+            echo "$result"
+            test -s "$result"
+          done
+          git diff --exit-code -- packages tools
+      - name: Check that the normal package list actually built all document helpers
+        run: |
+          for name in DocumentService DocumentFastService DocumentRecognitionService; do
+            result=$(find .build/linux-packages/DocumentXPC -type f -executable -name "$name" -print -quit)
+            echo "$result"
+            test -s "$result"
+          done
+          grep -F '25 of 25 packages build whole.' "$RUNNER_TEMP/packages.log"
+  recognition:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: clean checkout
+      - name: Exercise all document tests with English text recognition
+        working-directory: clean checkout
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom third-party/widget-sandbox
+          docker build --tag swift-packages - <<EOF2
+          FROM $SWIFT_IMAGE
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 tesseract-ocr tesseract-ocr-eng
+          EOF2
+          docker run --rm --network none swift-packages tesseract --list-langs
+          python3 -IBu tools/check-document-package.py test | tee "$RUNNER_TEMP/ocr.log"
+          grep -F 'XML cases 338 passed individually 338 skips 0' "$RUNNER_TEMP/ocr.log"
+          grep -oF 'testTextAndQRThroughTheRecognitionHelper' document.xml
