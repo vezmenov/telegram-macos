@@ -1,0 +1,41 @@
+name: Verify the two missing submodules for AssistantStudioTests
+on:
+  push:
+    branches: [verify-studio-test-prerequisites]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  prerequisite:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: clean checkout
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Confirm package sources and get the pinned Swift image
+        run: |
+          git diff --exit-code 951954f84 HEAD -- packages third-party submodules
+          git diff --exit-code 3f63899d0 HEAD -- tools/test-linux-parsers tools/tests/test_linux_parsers.py
+          cp tools/check-studio-sources.py ../qa.py
+          git switch --detach 3f63899d0
+          git log -1 --oneline
+          if [ "$RUNNER_OS" = Linux ]; then docker pull --quiet "$SWIFT_IMAGE"; fi
+      - name: Compare both commands, fetch both requested submodules and check all cases
+        run: python -X utf8 -IBu ../qa.py
