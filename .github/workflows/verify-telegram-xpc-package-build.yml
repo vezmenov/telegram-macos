@@ -1,0 +1,47 @@
+name: Check TelegramXPC with and without the widget submodule
+on:
+  push:
+    branches: [verify-widget-package-public]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  package:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, version: after}
+          - {os: ubuntu-24.04, version: after}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: clean checkout
+          fetch-depth: 3
+          persist-credentials: false
+      - if: runner.os == 'Windows'
+        uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Fetch package sources and build tlottie
+        run: |
+          git diff --exit-code 6890da968 HEAD -- packages third-party submodules core-xprojects
+          cp tools/check-telegram-xpc-build.py ../qa.py
+          git diff --exit-code HEAD^ HEAD -- tools/test-linux-packages tools/test-linux-packages.json tools/tests/test_linux_packages.py
+          git switch --detach HEAD^
+          git log -1 --oneline
+          modules=(packages/Loom submodules/libprisma submodules/tlottie)
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- "${modules[@]}"
+          git submodule status "${modules[@]}"
+          bash core-xprojects/tlottie/build.sh
+          if [[ "$RUNNER_OS" == 'Linux' ]]; then docker pull --quiet "$SWIFT_IMAGE"; fi
+      - name: Compare partial and complete builds and run the tool tests
+        run: python -X utf8 -IBu ../qa.py "${{ matrix.version }}"
