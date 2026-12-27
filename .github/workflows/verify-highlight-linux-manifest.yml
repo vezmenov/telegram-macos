@@ -1,0 +1,40 @@
+name: Check code highlighting with the shared Linux test command
+on:
+  push:
+    branches: [verify-highlight-linux-manifest]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  highlight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Fetch only the declared test data
+        run: |
+          git diff --exit-code HEAD^ HEAD -- packages tools
+          git diff --exit-code HEAD~2 HEAD -- packages/TelegramXPC/Tests packages/TelegramXPC/Sources tools
+          test "$(tools/test-linux-parsers --submodules CodeHighlightCoreTests)" = submodules/libprisma
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- submodules/libprisma
+          docker pull --quiet "$SWIFT_IMAGE"
+      - name: Run the Linux suite and check the same nineteen methods
+        run: |
+          set -o pipefail
+          tools/test-linux-parsers CodeHighlightCoreTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE" | tee "$RUNNER_TEMP/runner.log"
+          grep -F '| CodeHighlightCoreTests | CodeHighlightCore, CodeHighlightTokenizerCore | 19 |' "$RUNNER_TEMP/runner.log"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          from xml.etree import ElementTree as ET
+          expected=sorted(n for file in Path("packages/TelegramXPC/Tests/CodeHighlightCoreTests").glob("*.swift") for n in re.findall(r"func (test\w+)\(",file.read_text()))
+          cases=list(ET.parse(".build/linux-parsers/CodeHighlightCoreTests.xml").iter("testcase"))
+          names=sorted(c.get("name") for c in cases if not len(c))
+          print("cases",names)
+          assert names==expected and len(names)==len(cases)==19 and "testEveryLanguageReadsEverySnippet" in names
+          PY
+          git diff --exit-code
