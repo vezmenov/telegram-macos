@@ -19,10 +19,16 @@ def capture(args):
     return sp.run(args,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,encoding="utf-8",errors="replace")
 def expected(suite):
     names=[n for src in (package/"Tests"/suite).glob("*.swift") for n in re.findall(r"\bfunc (test\w+)\(",src.read_text(encoding="utf-8"))]
+    if suite==updates and windows:
+        source=(package/"Tests"/updates/"AppUpdatesTests.swift").read_text(encoding="utf-8")
+        for name in ("testRefusesLinks","testAPathThatLeavesTheFolderIsRefused"):
+            assert "#if !os(Windows)\n    func "+name+"(" in source
+            names.remove(name)
+            print(name,"is guarded by #if !os(Windows)")
     if suite=="FoundationUtilsTests" and not windows:
         names.remove("testOldDatesFollowTheClockOfTheirYear")
         names.remove("testAnUnknownZoneAndExtremeDatesFallBackToUTC")
-    assert len(set(names))==len(names)=={updates:19,blur:2,"FoundationUtilsTests":54 if windows else 52}[suite]
+    assert len(set(names))==len(names)=={updates:17 if windows else 19,blur:2,"FoundationUtilsTests":54 if windows else 52}[suite]
     return set(names)
 def report(path):
     cases=[c for f in defaults["reports"](path) if f.exists() for c in ET.parse(f).iter("testcase")]
@@ -79,6 +85,7 @@ for line in p.stdout.splitlines():
 if p.returncode:print(p.stdout[-1800:])
 p.check_returncode()
 whole=report(full)
+print("Whole package names", sorted(whole))
 other=expected("FoundationUtilsTests")
 assert whole==expected(updates)|expected(blur)|other,(whole-(expected(updates)|expected(blur)|other),(expected(updates)|expected(blur)|other)-whole)
 assert not failures,failures

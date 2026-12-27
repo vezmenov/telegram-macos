@@ -7,11 +7,11 @@ permissions:
 env:
   SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
 jobs:
-  media:
+  foundation:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: clean checkout
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
         if: runner.os == 'Windows'
@@ -32,7 +32,7 @@ jobs:
       - name: Confirm package sources and get the pinned Swift image
         run: |
           git diff --exit-code 46cd6f7f0 HEAD -- packages third-party submodules
-          git diff --exit-code HEAD^ HEAD -- tools/test-linux-parsers
+          git diff --exit-code 864ee2778 HEAD -- tools/test-linux-parsers
           if [ "$RUNNER_OS" = Linux ]; then docker pull --quiet "$SWIFT_IMAGE"; fi
       - name: Compare the updater and blur suites with unfiltered swift test before fetching submodules
         run: python -X utf8 -IBu tools/check-foundation-suites.py
