@@ -153,6 +153,19 @@ class ReportTests(unittest.TestCase):
 
 
 class SuiteTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("swift"), "needs swift")
+    def test_only_a_missing_suite_uses_the_manifest_without_the_engine(self):
+        with tempfile.TemporaryDirectory() as folder:
+            scratch = Path(folder)
+            package = tool.ROOT / "packages" / "WebAppUI"
+            env = dict(tool.os.environ, LOOM_PORTABLE="1", TELEGRAM_ENGINE=folder)
+            manifest, portable = tool.suite_manifest(package, "BrowserShortcutTests", scratch, [], env)
+            self.assertNotIn("TELEGRAM_ENGINE", portable)
+            self.assertIn("BrowserShortcutTests", tool.closure(manifest, "BrowserShortcutTests", tool.PLATFORM)[0])
+            manifest, original = tool.suite_manifest(package, "BrowserFindTests", scratch, [], env)
+            self.assertEqual(original["TELEGRAM_ENGINE"], folder)
+            self.assertIn("BrowserFindTests", tool.closure(manifest, "BrowserFindTests", tool.PLATFORM)[0])
+
     def test_run_only_removes_its_own_package_copies(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()

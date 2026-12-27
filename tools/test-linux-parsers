@@ -179,7 +179,7 @@ SUITES = [
     {"package": "Loom", "suite": "LoomToolsPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomUIPortableTests", "submodules": ["packages/Loom"]},
     {"package": "Loom", "suite": "LoomAssetTests", "submodules": ["packages/Loom"]},
-    {"package": "WebAppUI", "suite": "BrowserShortcutTests", "submodules": []},
+    {"package": "WebAppUI", "suite": "BrowserShortcutTests", "submodules": ["packages/Loom"]},
     {"package": "PreviewSenderUI", "suite": "PreviewSenderRulesTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "MediaDecodeXPC", "suite": "MediaDecodeXPCTests", "submodules": []},
     {"package": "TelegramIconsTheme", "suite": "TelegramIconsThemeTests", "submodules": []},
@@ -394,20 +394,30 @@ def portable_dependency(source, manifest, wanted, platform):
             + "package.products = offeredProducts\n")
 
 
-def staged_app_data(entry, wanted, scratch, prefix, cleanup):
+def staged_app_data(entry, wanted, scratch, prefix, cleanup, env):
     copies = {APP_DATA.name: generate_app_data(cleanup).name}
     for name in entry.get("through", []):
         package = ROOT / "packages" / name
         copy = sibling_keeping_relative_paths(package, cleanup)
         shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build", "Tests"))
         source = redirected((package / "Package.swift").read_text(encoding="utf-8"), copies)
-        (copy / "Package.swift").write_text(portable_dependency(source, described(package, scratch, prefix), wanted, PLATFORM), encoding="utf-8")
+        (copy / "Package.swift").write_text(portable_dependency(source, described(package, scratch, prefix, env), wanted, PLATFORM), encoding="utf-8")
         copies[name] = copy.name
     return copies
 
 
-def described(package, scratch, prefix):
-    return json.loads(subprocess.run([*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE).stdout)
+def described(package, scratch, prefix, env):
+    return json.loads(subprocess.run([*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(package), "--scratch-path", str(scratch / "manifest"), "dump-package"], check=True, stdout=subprocess.PIPE, env=env).stdout)
+
+
+def suite_manifest(package, suite, scratch, prefix, env):
+    manifest = described(package, scratch, prefix, env)
+    if env.get("TELEGRAM_ENGINE") and not any(target["name"] == suite for target in manifest["targets"]):
+        print(f"{suite} is missing with TELEGRAM_ENGINE set. Checking the portable manifest.", flush=True)
+        env = env.copy()
+        del env["TELEGRAM_ENGINE"]
+        manifest = described(package, scratch, prefix, env)
+    return manifest, env
 
 
 def build_rust_library(project):
@@ -424,7 +434,8 @@ def run(entry, scratch, prefix):
     if entry.get("loom_media"):
         build_rust_library("loom-media")
     package = ROOT / "packages" / entry["package"]
-    targets, products, packages = closure(described(package, scratch, prefix), entry["suite"], PLATFORM)
+    manifest, env = suite_manifest(package, entry["suite"], scratch, prefix, os.environ)
+    targets, products, packages = closure(manifest, entry["suite"], PLATFORM)
     print(f"{entry['suite']} covers {', '.join(name for name in targets if name != entry['suite'])}", flush=True)
     libraries = build_webp(scratch, prefix) if entry.get("webp") else []
     if "SecurityKeyFixtures" in targets:
@@ -439,14 +450,13 @@ def run(entry, scratch, prefix):
         shutil.copytree(package, copy, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".build"), ignore_dangling_symlinks=True)
         manifest = (package / "Package.swift").read_text(encoding="utf-8")
         if entry.get("app_data"):
-            manifest = redirected(manifest, staged_app_data(entry, products, scratch, prefix, cleanup))
+            manifest = redirected(manifest, staged_app_data(entry, products, scratch, prefix, cleanup, env))
         (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
         command = [*prefix, "swift", "test", "--enable-swift-testing", "--package-path", str(copy),
                    "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []),
                    *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report), "--verbose"]
-        env = None
         if PLATFORM == "windows" and entry["suite"] == "WidgetRenderProcessTests":
-            env = dict(os.environ, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
+            env = dict(env, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
         with tempfile.TemporaryFile() as output:
             code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, env=env).returncode
             count = executed(report, test_output(output, code))
