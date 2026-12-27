@@ -1,0 +1,63 @@
+name: Verify the portable call rules tests on Windows and Linux
+on:
+  push:
+    branches: [verify-windows-call-rules]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  rules:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            folder: src
+          - os: windows-2025
+            folder: clean checkout
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+          path: ${{ matrix.folder }}
+      - name: Compare the runner with the unmodified list
+        run: |
+          git rev-parse HEAD
+          git show 2619f0ee4c922f8c907ffa25ee96da1b6d573e83:tools/test-linux-parsers >tools/original-runner
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            if python -IB tools/original-runner --submodules CallRulesTests >before.log 2>&1; then exit 1; fi
+            cat before.log
+            grep -F "unknown suite: CallRulesTests" before.log
+          else
+            python -IB tools/original-runner --submodules CallRulesTests
+          fi
+          python -IB tools/check-call-rules-selection.py
+          python -IB tools/test-linux-parsers --submodules CallRulesTests
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        if: runner.os == 'Windows'
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Run the registered suite with Swift on Windows
+        if: runner.os == 'Windows'
+        run: python -IBu tools/test-linux-parsers CallRulesTests
+      - name: Run the registered suite with the isolated Linux image
+        if: runner.os == 'Linux'
+        run: |
+          docker pull --quiet "$SWIFT_IMAGE"
+          tools/test-linux-parsers CallRulesTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+      - name: Verify the XCTest outcomes against the source list
+        run: |
+          python -X utf8 -IBu tools/check-call-rules-outcomes.py
+          git diff --exit-code -- packages tools/test-linux-parsers
+      - name: Test the runner
+        if: always()
+        run: python -X utf8 -IB tools/tests/test_linux_parsers.py
