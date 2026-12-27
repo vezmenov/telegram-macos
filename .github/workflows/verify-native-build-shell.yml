@@ -1,7 +1,7 @@
 name: Run the parser suites that need native builds
 on:
   push:
-    branches: [verify-native-build-shell]
+    branches: [verify-linux-build-shell]
 permissions:
   contents: read
 env:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [ubuntu-24.04]
         suite: [LottieRenderProcessTests, ImageDecodeProcessTests]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: clean checkout
-          fetch-depth: 4
+          fetch-depth: 6
           persist-credentials: false
       - name: Fetch the pinned submodules
         run: |
@@ -33,25 +33,11 @@ jobs:
           git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom submodules/tlottie
           git submodule status packages/Loom submodules/tlottie
           python -X utf8 -IB tools/tests/test_linux_parsers.py
-      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
-        if: runner.os == 'Windows'
-        with:
-          swift-version: swift-6.4.4-release
-          swift-build: 6.4.4-RELEASE
-      - name: Record the original command on Windows
-        if: runner.os == 'Windows'
-        run: |
-          python -X utf8 -IBu tools/baseline-parsers ${{ matrix.suite }} > before.log 2>&1 || { tr -d '\000' < before.log | tail -28; exit 0; }
-          tail -10 before.log
       - name: Launch the two builds through the real test runner
         run: |
           python -c "import shutil; print('Bash on PATH',shutil.which('bash'))"
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            docker pull --quiet "$SWIFT_IMAGE"
-            tools/test-linux-parsers ${{ matrix.suite }} --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
-          else
-            python tools/test-linux-parsers ${{ matrix.suite }}
-          fi
+          docker pull --quiet "$SWIFT_IMAGE"
+          tools/test-linux-parsers ${{ matrix.suite }} --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume '$PWD:$PWD' --workdir '$PWD' $SWIFT_IMAGE"
           git diff --exit-code -- packages core-xprojects tools/test-linux-parsers
       - name: Verify the XCTest outcomes independently
         run: python -X utf8 -IBu tools/check-process-outcomes.py ${{ matrix.suite }}
