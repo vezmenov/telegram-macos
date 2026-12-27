@@ -58,5 +58,5 @@ jobs:
           tools/test-linux-parsers LoomAppsTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
       - name: Check XCTest results one test per process
         run: |
-          python -IBu tools/check-host-execution.py
+          python -X utf8 -IBu tools/check-host-execution.py
           git diff --exit-code -- packages tools/test-linux-parsers

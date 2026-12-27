@@ -1,0 +1,41 @@
+name: Verify the saved Windows XCTest report
+on:
+  push:
+    branches: [verify-windows-app-host-report]
+permissions:
+  actions: read
+jobs:
+  report:
+    runs-on: windows-2025
+    timeout-minutes: 4
+    steps:
+      - name: Read the original process output in UTF-8
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/vezmenov/telegram-macos/actions/jobs/160895177705/logs > "$RUNNER_TEMP/host.log"
+          python -X utf8 -IBu - "$RUNNER_TEMP/host.log" <<'PY'
+          import pathlib, re, sys
+          lines = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8-sig").splitlines()
+          lines = [line.partition(" ")[-1].strip() for line in lines]
+          assert "54964de567c8a9bbc83b62afe564c6c0e5235513" in lines
+          assert "SwiftPM xUnit cases 43 recorded skips []" in lines
+          assert "GPUI []" in lines
+          names = [m[1].replace("/", ".") for line in lines if (m := re.match(r"^\[\d+/43\] Testing LoomAppsTests\.(\w+/\w+)$", line))]
+          starts = [m[1] for line in lines if (m := re.match(r"^Test Case '(\w+\.\w+)' started ", line))]
+          results = [m.groups() for line in lines if (m := re.match(r"^Test Case '(\w+\.\w+)' (passed|skipped|failed) ", line))]
+          assert len(names) == len(set(names)) == 43
+          assert sorted(names) == sorted(starts) == sorted(name for name, state in results)
+          for line in lines:
+              if (line.startswith("Test Case '") and " started " not in line) or "√ Test run with " in line:
+                  print(line)
+          skipped = [name for name, state in results if state == "skipped"]
+          passed = [name for name, state in results if state == "passed"]
+          smoke = [name for name in passed if name.startswith("LoomAppsSmokeTests.")]
+          assert skipped == ["LoomAppsSmokeTests.testAppHasAWindowThatFollowsClicksAndEndsTheAppWhenItCloses"]
+          assert any("Build Loom/Devkit/gpui first" in line for line in lines)
+          assert len(passed) == 42 and len(smoke) == 9
+          print("√ Windows job 160895177705 · XCTest 42 passed, 1 skipped, 0 failed · 9 host smoke tests passed")
+          print("Skipped the window test because loom_gpui.dll was absent")
+          PY
