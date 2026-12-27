@@ -1,0 +1,49 @@
+name: Linux whole packages from a clean checkout
+on:
+  push:
+    branches: [verify-linux-package-check]
+permissions:
+  contents: read
+env:
+  SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check the package job from a clean checkout before fetching Loom
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          git show -s --format=%H HEAD^
+          git diff --exit-code HEAD^ HEAD -- packages tools
+          test -z "$BASE_SHA"
+          test ! -f packages/Loom/Package.swift
+          python3 -IB tools/tests/test_linux_packages.py
+          git fetch --quiet --depth 1 origin "$BASE_SHA"
+          docker pull --quiet "$SWIFT_IMAGE"
+          prefix="docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+          if tools/test-linux-packages LoomWidgets --base "$BASE_SHA" --prefix "$prefix" > "$RUNNER_TEMP/old.log" 2>&1; then
+            echo "unexpected success"
+            exit 1
+          fi
+          grep -i -E 'error:.*[Ll]oom|^Failed:|^0 of 1' "$RUNNER_TEMP/old.log"
+          sed -i '/^    "LoomWidgets",$/d' tools/test-linux-packages.json
+          tools/test-linux-packages ChatHistoryPosition --base "$BASE_SHA" --prefix "$prefix"
+          if tools/test-linux-packages ChatHistoryPosition --base HEAD^ --prefix "$prefix" > "$RUNNER_TEMP/lost.log" 2>&1; then
+            echo "unexpected success"
+            exit 1
+          fi
+          grep 'lost LoomWidgets' "$RUNNER_TEMP/lost.log"
+          git restore --source=HEAD -- tools/test-linux-packages.json
+          git diff --exit-code
+      - name: Build whole packages
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          docker pull --quiet "$SWIFT_IMAGE"
+          tools/test-linux-packages --base HEAD^ --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
