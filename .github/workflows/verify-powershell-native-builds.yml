@@ -1,0 +1,56 @@
+name: Run the Windows native builds with the PowerShell test step
+on:
+  push:
+    branches: [verify-powershell-native-builds]
+permissions:
+  contents: read
+jobs:
+  process:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [LottieRenderProcessTests, ImageDecodeProcessTests]
+    runs-on: windows-2025
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: clean checkout
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Fetch the pinned submodules in Git Bash
+        run: |
+          git show HEAD^:tools/test-linux-parsers > tools/baseline-parsers
+          git diff --exit-code HEAD^ HEAD -- packages core-xprojects submodules
+          git rev-parse HEAD:tools/test-linux-parsers
+          python tools/test-linux-parsers --submodules ${{ matrix.suite }}
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom submodules/tlottie
+          git submodule status packages/Loom submodules/tlottie
+      - name: Record the original command from PowerShell
+        shell: pwsh
+        run: |
+          python -X utf8 -IB tools/tests/test_linux_parsers.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 -IBu -c "import shutil; print('Bash on PATH', shutil.which('bash'))"
+          python -X utf8 -IBu tools/baseline-parsers ${{ matrix.suite }} *> before.log
+          $before = $LASTEXITCODE
+          Get-Content before.log -Tail 30 | ForEach-Object { $_.Replace([string][char]0, '') }
+          Write-Host "Original exit $before"
+          exit 0
+      - name: Build and test
+        shell: pwsh
+        run: python tools/test-linux-parsers ${{ matrix.suite }}
+      - name: Verify the XCTest outcomes independently
+        shell: pwsh
+        run: |
+          python -X utf8 -IBu tools/check-process-outcomes.py ${{ matrix.suite }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code -- packages core-xprojects tools/test-linux-parsers
