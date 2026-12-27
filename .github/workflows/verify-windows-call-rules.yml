@@ -60,4 +60,7 @@ jobs:
           git diff --exit-code -- packages tools/test-linux-parsers
       - name: Test the runner
         if: always()
-        run: python -X utf8 -IB tools/tests/test_linux_parsers.py
+        run: |
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom
+          git submodule status packages/Loom
+          python -X utf8 -IB tools/tests/test_linux_parsers.py
