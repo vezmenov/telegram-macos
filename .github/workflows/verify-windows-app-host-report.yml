@@ -14,7 +14,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/vezmenov/telegram-macos/actions/jobs/160895177705/logs > "$RUNNER_TEMP/host.log"
+          curl --fail --silent --show-error --location --header "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/vezmenov/telegram-macos/actions/jobs/160895177705/logs" --output "$RUNNER_TEMP/host.log"
           python -X utf8 -IBu - "$RUNNER_TEMP/host.log" <<'PY'
           import pathlib, re, sys
           lines = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8-sig").splitlines()
@@ -28,7 +28,7 @@ jobs:
           assert len(names) == len(set(names)) == 43
           assert sorted(names) == sorted(starts) == sorted(name for name, state in results)
           for line in lines:
-              if (line.startswith("Test Case '") and " started " not in line) or "√ Test run with " in line:
+              if re.match(r"^Test Case '(\w+\.\w+)' (passed|skipped|failed) ", line) or line.startswith("√ Test run with "):
                   print(line)
           skipped = [name for name, state in results if state == "skipped"]
           passed = [name for name, state in results if state == "passed"]
