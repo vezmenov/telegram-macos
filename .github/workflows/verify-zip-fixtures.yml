@@ -1,0 +1,29 @@
+name: Confirm the Windows ZIP test setup on temporary directories
+on:
+  push:
+    branches: [verify-zip-fixtures]
+permissions:
+  contents: read
+jobs:
+  zip:
+    runs-on: windows-2025
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: clean checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: clean checkout
+      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Check the fixture from PowerShell
+        shell: pwsh
+        run: python -X utf8 -IBu tools/check-zip-setup.py pwsh
+      - name: Check the same fixture from Bash
+        if: always()
+        shell: bash
+        run: python -X utf8 -IBu tools/check-zip-setup.py bash
