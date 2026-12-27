@@ -1,4 +1,4 @@
-name: Compare the stock ZIP runner with Bash and PowerShell
+name: Check nested script selection with the two Windows shells
 on:
   push:
     branches: [verify-zip-fixtures]
@@ -7,64 +7,19 @@ permissions:
 jobs:
   zip:
     runs-on: windows-2025
-    timeout-minutes: 22
+    timeout-minutes: 5
     defaults:
       run:
-        shell: bash
         working-directory: clean checkout
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           path: clean checkout
-      - uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257
-        with:
-          swift-version: swift-6.4.4-release
-          swift-build: 6.4.4-RELEASE
-      - name: Confirm the same checkout and shard selection from Bash
-        run: |
-          git diff --exit-code HEAD -- packages tools/test-linux-parsers
-          python tools/check-zip-results.py selection-before
-      - name: Test under PowerShell
-        shell: pwsh
-        run: python tools/test-linux-parsers ZipArchiveTests
-      - name: Check reported results and nested build tools
-        shell: pwsh
-        if: always()
-        run: |
-          python tools/check-zip-results.py selection-after
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tools/check-zip-results.py pwsh
-      - name: Repeat under the original shell
-        if: always()
-        run: |
-          status=0
-          python tools/test-linux-parsers ZipArchiveTests || status=$?
-          python tools/check-zip-results.py bash
-          test "$status" = 1
-      - name: Return to PowerShell with the same build
-        shell: pwsh
-        if: always()
-        run: |
-          python tools/test-linux-parsers ZipArchiveTests
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python tools/check-zip-results.py pwsh-repeat
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git diff --exit-code HEAD -- packages tools/test-linux-parsers
-      - name: Resolve the scripts called by the two Rust suites
+      - name: Check script selection under the original shell
+        shell: bash
+        run: python tools/check-zip-shells.py bash
+      - name: Check script selection under PowerShell
         if: always()
         shell: pwsh
-        run: python tools/check-zip-results.py scripts
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    env:
-      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: |
-          docker pull --quiet "$SWIFT_IMAGE"
-          tools/test-linux-parsers ZipArchiveTests --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
-          python3 tools/check-zip-results.py linux
+        run: python tools/check-zip-shells.py pwsh
