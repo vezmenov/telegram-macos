@@ -75,3 +75,22 @@ fn short_rows_and_partial_blocks_match_a_direct_average() {
         assert_eq!(pixels[width * 4..], source[width * 4..]);
     }
 }
+
+#[test]
+fn the_vertical_window_keeps_original_rows_until_they_leave() {
+    for height in [1usize, 2, 7, 8, 9, 15, 16, 17, 33, 65] {
+        let source: Vec<u8> = (0..height * 5).map(|i| (i * 73 + i / 11) as u8).collect();
+        let mut pixels = source.clone();
+        assert!(Plan::new(15.0, 1).unwrap().apply(&mut pixels, 1, height, 5));
+        for y in 0..height {
+            for channel in 0..4 {
+                let sum: u32 = (y..y + 15)
+                    .map(|line| line.saturating_sub(7).min(height - 1))
+                    .map(|line| u32::from(source[line * 5 + channel]))
+                    .sum();
+                assert_eq!(pixels[y * 5 + channel], ((sum + 7) / 15) as u8, "{height} {y} {channel}");
+            }
+            assert_eq!(pixels[y * 5 + 4], source[y * 5 + 4]);
+        }
+    }
+}

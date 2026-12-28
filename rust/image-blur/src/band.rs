@@ -3,7 +3,6 @@ use std::thread::Builder;
 
 use crate::number::Number;
 
-const LINES: usize = 4;
 const BLOCK: usize = 32;
 
 pub struct Picture {
@@ -27,7 +26,7 @@ impl Picture {
         Sum: Number + From<Column>,
     {
         let threads = crate::threads(self);
-        let lines = self.height.div_ceil(threads).next_multiple_of(LINES);
+        let lines = self.height.div_ceil(threads);
         let mut bands: Vec<Band> = Vec::with_capacity(threads);
         for first in (0..self.height).step_by(lines) {
             let end = (first + lines).min(self.height);
@@ -58,7 +57,7 @@ impl Picture {
     }
 
     fn kept(&self) -> usize {
-        self.half.min(self.height) + LINES
+        self.half.min(self.height) + 1
     }
 
     fn place(&self, line: usize) -> usize {
@@ -87,7 +86,7 @@ impl Picture {
     {
         let (row, half, last) = (self.width * 4, self.half, self.height - 1);
         let end = band.first + band.rows.len().div_ceil(self.row_bytes);
-        let mut columns = vec![Column::ZERO; row * (LINES + 1)];
+        let mut columns = vec![Column::ZERO; row];
         let first = band.first;
         let mut add = |line: usize, count: usize| {
             for (column, &byte) in columns.iter_mut().zip(self.source(band, first, line)) {
@@ -103,31 +102,18 @@ impl Picture {
         if first + half > last {
             add(last, first + half - last);
         }
-        for top in (first..end).step_by(LINES) {
-            let count = LINES.min(end - top);
-            for index in 0..count {
-                let line = top + index;
-                if line + 1 == end {
-                    break;
-                }
-                let entering = self.source(band, top, (line + half + 1).min(last));
-                let leaving = self.source(band, top, line.saturating_sub(half));
-                let (now, next) = columns[index * row..].split_at_mut(row);
-                for (((next, now), &entering), &leaving) in next.iter_mut().zip(now).zip(entering).zip(leaving) {
-                    *next = now.plus(Column::from(entering)).minus(Column::from(leaving));
+        for line in first..end {
+            if line > first {
+                let entering = self.source(band, line, (line + half).min(last));
+                let leaving = self.source(band, line, line.saturating_sub(half + 1));
+                for ((column, &entering), &leaving) in columns.iter_mut().zip(entering).zip(leaving) {
+                    *column = column.plus(Column::from(entering)).minus(Column::from(leaving));
                 }
             }
-            for line in top..top + count {
-                let place = self.place(line);
-                let source = &band.rows[(line - first) * self.row_bytes..][..row];
-                band.before[place..place + row].copy_from_slice(source);
-            }
-            let rows = &mut band.rows[(top - first) * self.row_bytes..];
-            for index in 0..count {
-                let line = &mut rows[index * self.row_bytes..][..row];
-                self.slide::<Column, Sum>(&columns[index * row..][..row], line, mean);
-            }
-            columns.copy_within(count * row.., 0);
+            let place = self.place(line);
+            let pixels = &mut band.rows[(line - first) * self.row_bytes..][..row];
+            band.before[place..place + row].copy_from_slice(pixels);
+            self.slide::<Column, Sum>(&columns, pixels, mean);
         }
     }
 
