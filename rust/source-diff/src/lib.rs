@@ -47,7 +47,7 @@ pub fn unified_ordered<'a>(files: impl IntoIterator<Item = (&'a str, Option<&'a 
                 let new_name = if after.is_none() { ["/dev/null", ""] } else { ["b/", path] };
                 output.line(&["--- ", old_name[0], old_name[1]])
                     && output.line(&["+++ ", new_name[0], new_name[1]])
-                    && hunks::write(&edits::between(&lines(old), &lines(new)), &mut output)
+                    && hunks::write(old, new, &mut output)
             }
             _ => {
                 let kind = if before.is_none() {
