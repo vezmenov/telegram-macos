@@ -169,3 +169,31 @@ fn quick_rows_have_the_pixels_of_plain_ones() {
     }
     assert!((100..2000).contains(&refused), "{refused}");
 }
+
+#[test]
+fn paeth_zero_runs_need_the_matching_left_pixel() {
+    let width = 51;
+    for changed in [0, 15, 16, 31, 32, 47, 48, 50] {
+        let mut raw = vec![0];
+        for x in 0..width {
+            raw.extend([x as u8, 90, 30, 255]);
+        }
+        raw.push(4);
+        for x in 0..width {
+            raw.extend(if x == changed { [5, 47, 0, 0] } else { [0; 4] });
+        }
+        let case = Case {
+            color: 6,
+            channels: 4,
+            depth: 8,
+            width,
+            height: 2,
+            interlaced: false,
+            palette: Vec::new(),
+            transparency: Vec::new(),
+            raw,
+        };
+        let picture = decode(&case.file(), width * 2, None, |_| true, |bytes, _| Some(bytes.to_vec())).unwrap();
+        assert_eq!(picture.rgba, case.plain().unwrap(), "changed pixel {changed}");
+    }
+}

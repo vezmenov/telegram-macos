@@ -32,9 +32,9 @@ fn reconstruct<const N: usize>(kind: u8, row: &mut [u8], previous: &[u8]) {
             left = *pixel;
         }
     } else {
-        let rows = pixels.iter_mut().zip(previous.as_chunks::<N>().0);
+        let previous = previous.as_chunks::<N>().0;
         if kind == 3 {
-            for (pixel, up) in rows {
+            for (pixel, up) in pixels.iter_mut().zip(previous) {
                 for i in 0..N {
                     pixel[i] = pixel[i].wrapping_add(left[i].midpoint(up[i]));
                 }
@@ -42,10 +42,20 @@ fn reconstruct<const N: usize>(kind: u8, row: &mut [u8], previous: &[u8]) {
             }
         } else {
             let mut corner = [0u8; N];
-            for (pixel, &up) in rows {
-                *pixel = std::array::from_fn(|i| pixel[i].wrapping_add(paeth(left[i], up[i], corner[i])));
-                left = *pixel;
-                corner = up;
+            const GROUP: usize = 16;
+            let block = if N == 4 { GROUP } else { usize::MAX };
+            for (group, above) in pixels.chunks_mut(block).zip(previous.chunks(block)) {
+                if N == 4 && group == [[0; N]; GROUP] && left == corner {
+                    group.copy_from_slice(above);
+                    corner = above[GROUP - 1];
+                    left = corner;
+                    continue;
+                }
+                for (pixel, &up) in group.iter_mut().zip(above) {
+                    *pixel = std::array::from_fn(|i| pixel[i].wrapping_add(paeth(left[i], up[i], corner[i])));
+                    left = *pixel;
+                    corner = up;
+                }
             }
         }
     }
