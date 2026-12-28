@@ -59,3 +59,24 @@ fn a_very_large_rewrite_is_replaced_as_a_whole_and_the_output_is_cut() {
 fn a_path_that_no_package_admits_is_refused() {
     assert_eq!(unified(&[("caf\u{e9}", b"a")], &[]), None);
 }
+
+#[test]
+fn short_changes_in_a_long_file_keep_their_context_and_line_numbers() {
+    let old: Vec<String> = (1..=240).map(|i| format!("label {i}")).collect();
+    let mut new = old.clone();
+    new[99] = "changed".into();
+    new.insert(120, "added".into());
+    let answer = diff(&old.join("\n"), &new.join("\n"));
+    let first =
+        "@@ -97,7 +97,7 @@\n label 97\n label 98\n label 99\n-label 100\n+changed\n label 101\n label 102\n label 103";
+    let second = "@@ -118,6 +118,7 @@\n label 118\n label 119\n label 120\n+added\n label 121\n label 122\n label 123";
+    assert_eq!(answer, format!("--- a/main.loom\n+++ b/main.loom\n{first}\n{second}"));
+}
+
+#[test]
+fn equivalent_spellings_still_match_at_the_front_of_repeated_lines() {
+    let repeated = "\nrow".repeat(100);
+    let old = format!("é{repeated}");
+    let new = format!("e\u{301}{repeated}\nrow");
+    assert!(diff(&old, &new).ends_with("@@ -99,3 +99,4 @@\n row\n row\n row\n+row"));
+}

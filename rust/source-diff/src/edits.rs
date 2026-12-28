@@ -23,7 +23,7 @@ fn key(line: &str) -> Cow<'_, str> {
     canonical(&apart).into_owned().into()
 }
 
-fn is_same(left: &str, right: &str) -> bool {
+pub(super) fn is_same(left: &str, right: &str) -> bool {
     left == right || key(left) == key(right)
 }
 
