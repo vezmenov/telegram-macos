@@ -67,3 +67,46 @@ test "formats raw channel usernames with leading @" {
     expect(contains(element("hidden_11").text, "@news_chan"))
     expect(!contains(element("hidden_12").text, "@"))
 }
+
+test "unhiding the last visible channel keeps the next page within reach" {
+    set(items: [["peerId": 10, "title": "Alpha"]], nextOffset: "n1", loading: false)
+    tap("unhide_10")
+    expect(count(items) == 0 && !element("hiddenEmpty").exists && element("more").exists)
+    tap("more")
+    expect(loading && request.offset == "n1")
+    set(page: ["attempt": request.attempt, "items": [["peerId": 11, "title": "Beta"]], "nextOffset": nil, "failed": false])
+    handle("change", args: ["page"])
+    expect(element("hidden_11").exists && !element("more").exists)
+}
+
+test "a filtered page without visible matches can still have more results" {
+    set(query: "al")
+    set(page: ["attempt": request.attempt, "items": [], "nextOffset": "n1", "failed": false])
+    handle("change", args: ["page"])
+    expect(!element("searchEmpty").exists && element("more").exists)
+    tap("more")
+    expect(request.query == "al" && request.offset == "n1")
+    set(page: ["attempt": request.attempt, "items": [], "nextOffset": nil, "failed": false])
+    handle("change", args: ["page"])
+    expect(element("searchEmpty").exists && !element("more").exists)
+}
+
+test "a visibility update replaces only the last page of hidden channels" {
+    set(items: [["peerId": 10, "title": "Alpha"]], nextOffset: "n1", loading: false)
+    tap("more")
+    set(page: ["attempt": request.attempt, "items": [["peerId": 11, "title": "Beta"]], "nextOffset": nil, "failed": false])
+    handle("change", args: ["page"])
+    expect(count(items) == 2)
+    set(page: ["attempt": request.attempt, "items": [["peerId": 12, "title": "Gamma"]], "nextOffset": nil, "failed": false])
+    handle("change", args: ["page"])
+    expect(count(items) == 2 && element("hidden_10").exists && !element("hidden_11").exists && element("hidden_12").exists)
+}
+
+test "a channel unhidden while loading more stays out of earlier pages" {
+    set(items: [["peerId": 10, "title": "Alpha"]], nextOffset: "n1", loading: false)
+    tap("more")
+    tap("unhide_10")
+    set(page: ["attempt": request.attempt, "items": [["peerId": 11, "title": "Beta"]], "nextOffset": nil, "failed": false])
+    handle("change", args: ["page"])
+    expect(count(items) == 1 && element("hidden_11").exists && !element("hidden_10").exists)
+}

@@ -10,6 +10,7 @@ state attempt = 0
 state request = ["query": "", "offset": "", "attempt": 0]
 state page = nil from newsSettings.hiddenChannels(request)
 state items = []
+state earlier = []
 state nextOffset = nil
 state loading = true
 state failed = false
@@ -17,6 +18,7 @@ state removing = []
 state removedDuringLoad = []
 
 func load(more) {
+    earlier = more ? items : []
     removedDuringLoad = []
     attempt += 1
     loading = true
@@ -32,8 +34,8 @@ on change(slot) {
             return
         }
         failed = page.failed
-        let incoming = filter(page.items, item => !contains(removedDuringLoad, item.peerId))
-        items = request.offset == "" ? incoming : items + incoming
+        let combined = earlier + page.items
+        items = count(removedDuringLoad) == 0 ? combined : filter(combined, item => !contains(removedDuringLoad, item.peerId))
         nextOffset = page.nextOffset
     }
 }
@@ -56,7 +58,9 @@ on unhide(peerId) {
     removing = filter(removing, p => p != peerId)
 }
 
-ListPage(items: items, key: "peerId", query: $query, placeholder: l10n("SearchField.Search"), empty: failed ? l10n("News.Controller.LoadFailed") : l10n("News.Settings.HiddenEmpty"), emptyId: "hiddenEmpty", loading: loading, limit: 300, answered: !failed) {
+func emptyMessage() = failed ? l10n("News.Controller.LoadFailed") : l10n("News.Settings.HiddenEmpty")
+
+ListPage(items: items, key: "peerId", query: $query, placeholder: l10n("SearchField.Search"), empty: nextOffset == nil ? emptyMessage() : "", emptyId: "hiddenEmpty", loading: loading, limit: 300, answered: !failed && nextOffset == nil) {
     slot row(c) {
         let subtitle = c.status ?? (c.username != nil && c.username != "" ? "@" + c.username : "")
         HStack(spacing: 10, alignment: .center) {
@@ -76,7 +80,7 @@ ListPage(items: items, key: "peerId", query: $query, placeholder: l10n("SearchFi
         if loading {
             LoadingRow()
         } else if nextOffset != nil {
-            RowSeparator()
+            if count(x) > 0 { RowSeparator() }
             ActionRow(title: l10n("News.ExpandedPostView.ShowMore"), id: "more")
         }
     }
