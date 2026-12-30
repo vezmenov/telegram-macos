@@ -498,6 +498,43 @@ test "a choice with a secret chat can't be scheduled" {
     expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 2)
 }
 
+test "a paid recipient rules out scheduling even after the search results change" {
+    set(items: ["ready": true, "scope": "", "rows": [
+        ["id": "peer:300", "peerId": "300", "kind": "peer", "tokenTitle": "Alice", "selectable": true, "paidStars": 10],
+        ["id": "peer:400", "peerId": "400", "kind": "peer", "tokenTitle": "Bob", "selectable": true, "paidStars": 0]
+    ]])
+    handle("open", args: ["peer:400"])
+    handle("sendMenu", args: ["schedule"])
+    expectCall("share.pickScheduleDate", args: ["schedulePicked", "400"], count: 1)
+    handle("open", args: ["peer:300"])
+    set(items: ["ready": true, "scope": "", "rows": []])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"]]], count: 1)
+    handle("sendMenu", args: ["schedule"])
+    expectCall("share.pickScheduleDate", count: 1)
+    handle("schedulePicked", args: [1900000000])
+    expectCall("share.submit", count: 0)
+    handle("removeToken", args: ["300"])
+    handle("sendMenu", args: ["schedule"])
+    expectCall("share.pickScheduleDate", args: ["schedulePicked", "400"], count: 2)
+    handle("schedulePicked", args: [1900000000])
+    expectCall("share.submit", args: ["submitDone", ["400"], [:], "", [], "schedule", 1900000000, "sendMenu"], count: 1)
+}
+
+test "a topic keeps the forum's message price when choosing how to send" {
+    set(items: ["ready": true, "scope": "", "rows": [
+        ["id": "peer:200", "peerId": "200", "kind": "peer", "tokenTitle": "Lab Forum", "isForum": true, "selectable": true, "paidStars": 5]
+    ]])
+    handle("open", args: ["peer:200"])
+    set(items: ["ready": true, "scope": "forum:200", "rows": [["id": "topic:2", "kind": "topic", "threadId": "2"]]])
+    handle("open", args: ["topic:2"])
+    expect(count(tokens) == 1 && tokens[0].id == "200")
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"]]], count: 1)
+    handle("sendMenu", args: ["silent"])
+    expectCall("share.submit", args: ["submitDone", ["200"], ["200": "2"], "", [], "silent", 0, "sendMenu"], count: 1)
+}
+
 test "the menu of a chosen chat offers Deselect and takes the choice back" {
     set(isForward: true, multipleSelection: false)
     menu("peer:400")

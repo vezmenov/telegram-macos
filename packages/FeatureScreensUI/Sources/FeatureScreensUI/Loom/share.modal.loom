@@ -113,6 +113,8 @@ func isPicked(row) = count(pickedIds) == 0 ? false
         : pickedIds[row.peerId] == true
 func recipientAvatar(row) = row.isSelf ? "peerLook:saved" : row.avatar ?? ""
 func recipientTitle(peer, title) = peer.isSelf ? l10n("Peer.SavedMessages") : title
+func recipientPrice(row) = row.isSelf || messagesCount == 0 ? 0 : (row.paidStars ?? 0)
+func canSchedule() = !any(tokens, t => t.immediateOnly == true)
 func rowMarks(row) = row.isSelf ? [:] : nameMark.row(row, row.peerId)
 func filtersByTitle() = query != "" && inDestination() && (last(destinations).kind == "forum" || last(destinations).kind == "community")
 func sectionHeader(section, index) = ["id": "sep:" + str(index), "kind": "separator", "section": section, "title": "", "peerId": "", "avatar": "", "isSelf": false, "isCommunity": false, "selectable": false, "separator": false]
@@ -201,10 +203,10 @@ on cancelPending() {
     share.resetPending()
 }
 
-on pushDest(kind, peerId, title, monoforum) {
+on pushDest(kind, peerId, title, monoforum, immediateOnly) {
     emit("cancelPending")
     paneMotion = "forward"
-    destinations.append(["kind": kind, "peerId": peerId, "title": title, "monoforum": monoforum, "top": listTop, "search": searchText, "tokenSearch": tokenText])
+    destinations.append(["kind": kind, "peerId": peerId, "title": title, "monoforum": monoforum, "immediateOnly": immediateOnly, "top": listTop, "search": searchText, "tokenSearch": tokenText])
     returnTop = 0
     share.navigated(kind)
     emit("clearSearch")
@@ -287,13 +289,13 @@ on removeToken(removed) {
     finishSelectionChange()
 }
 
-on togglePeer(peerId, title, countsTowardLimit, threadId, secret, isSelf) {
+on togglePeer(peerId, title, countsTowardLimit, threadId, immediateOnly, isSelf) {
     if pickedIds[peerId] == true {
         removePickedPeer(peerId)
     } else if limit > 0 && countsTowardLimit && countsForLimit(tokens) >= limit {
         share.limitReached()
     } else {
-        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit, "secret": secret == true, "isSelf": isSelf == true]) }
+        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit, "immediateOnly": immediateOnly == true, "isSelf": isSelf == true]) }
         pickedIds[peerId] = true
         if threadId != "" { threadIds[peerId] = threadId }
         if query != "" { emit("clearSearch") }
@@ -307,7 +309,7 @@ func selectPeerRow(row, forceMultiple, activation) {
         emit("pushDest", "community", row.peerId, title, false)
     } else if row.isForum && selectTopics && !((forceMultiple || multipleSelection) && isPicked(row)) {
         if forceMultiple { multipleSelection = true }
-        emit("pushDest", "forum", row.peerId, title, row.isMonoforum)
+        emit("pushDest", "forum", row.peerId, title, row.isMonoforum, recipientPrice(row) > 0)
     } else if row.premiumRequired {
         emit("premiumRequired", row)
     } else if forceMultiple || (multipleSelection && row.selectable) {
@@ -315,7 +317,7 @@ func selectPeerRow(row, forceMultiple, activation) {
             multipleSelection = true
             highlighted = ""
         }
-        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret", row.isSelf)
+        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret" || recipientPrice(row) > 0, row.isSelf)
     } else if !forceMultiple && !submitting {
         submitting = true
         share.selectRecipient("recipientDone", row.peerId, "", comment, commentEntities, activation)
@@ -334,7 +336,7 @@ on activateRow(rowId, activation) {
             if inDestination() {
                 let dest = last(destinations)
                 if multipleSelection {
-                    emit("togglePeer", dest.peerId, dest.title, true, row.threadId)
+                    emit("togglePeer", dest.peerId, dest.title, true, row.threadId, dest.immediateOnly)
                     emit("popDest")
                 } else if !submitting {
                     submitting = true
@@ -409,7 +411,7 @@ on shareSendOptions() {
     if canConfirm {
         let toSelf = count(tokens) == 1 && tokens[0].isSelf == true
         ui.menu("sendMenu", (toSelf ? [] : [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute")])
-            + (any(tokens, t => t.secret == true) ? [] : [featureMenuEntry(l10n(toSelf ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]))
+            + (canSchedule() ? [featureMenuEntry(l10n(toSelf ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")] : []))
     }
 }
 
@@ -417,14 +419,14 @@ on sendMenu(choice) {
     if canConfirm {
         if choice == "silent" {
             emit("doSubmit", "silent", 0, "sendMenu")
-        } else if choice == "schedule" {
+        } else if choice == "schedule" && canSchedule() {
             share.pickScheduleDate("schedulePicked", count(tokens) == 1 ? tokens[0].id : "0")
         }
     }
 }
 
 on schedulePicked(timestamp) {
-    if timestamp != nil && timestamp > 0 {
+    if timestamp != nil && timestamp > 0 && canSchedule() {
         emit("doSubmit", "schedule", timestamp, "sendMenu")
     }
 }
@@ -622,7 +624,7 @@ component ShareListRow(row, metrics = nil) {
     } else {
         VStack(spacing: 0) {
             let mark = rowMarks(row)
-            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
+            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: recipientPrice(row), monoforum: row.isMonoforum, pending: opening(row))
             if metrics == nil { if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
         }.fillWidth()
     }
