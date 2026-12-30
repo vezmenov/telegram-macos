@@ -109,6 +109,20 @@
     },
     "scenarios": {
         "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+        "slowRemoval": {
+            "libraries": {
+                "ui.ask": {"value": {"ok": true}},
+                "peers.revokeInviteLink": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null, "delayMs": 16000}]},
+                "peers.deleteInviteLink": {"value": null, "delayMs": 45000},
+                "peers.deleteRevokedInviteLinks": {"value": null, "delayMs": 45000}
+            }
+        },
+        "failedRemoval": {
+            "libraries": {
+                "peers.revokeInviteLink": {"error": "failed"},
+                "peers.deleteInviteLink": {"error": "cancelled"}
+            }
+        },
         "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
         "channelEmpty": {
             "libraries": {

@@ -114,6 +114,81 @@ test "the header of the revoked links stands on the left, delete all on the righ
     expect(element("delete_all").frame.x > 200)
 }
 
+test "a late revoke reply cannot finish a retry in the list" {
+    scenario("slowRemoval")
+    set(peerId: "10")
+    handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])
+    advance(29999)
+    expect(busy == data.primary.url)
+    expectCall("ui.info", count: 0)
+    handle("revoke", args: [data.primary.url])
+    expectCall("peers.revokeInviteLink", count: 1)
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])
+    expectCall("ui.ask", count: 2)
+    expectCall("peers.revokeInviteLink", args: ["10", data.primary.url], count: 2)
+    advance(15000)
+    expect(busy == data.primary.url)
+    expectCall("ui.success", count: 0)
+    advance(1000)
+    expect(busy == "")
+    expectCall("ui.success", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a missing delete reply allows another attempt" {
+    scenario("slowRemoval")
+    set(peerId: "10")
+    handle("linkAction", args: [["action": "delete", "url": "https://t.me/+Older"]])
+    expect(busy == "https://t.me/+Older")
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", count: 1)
+    handle("linkAction", args: [["action": "delete", "url": "https://t.me/+Older"]])
+    expectCall("ui.ask", count: 2)
+    expectCall("peers.deleteInviteLink", args: ["10", "https://t.me/+Older"], count: 2)
+    advance(15000)
+    expect(busy == "https://t.me/+Older")
+    expectCall("ui.success", count: 0)
+}
+
+test "a missing Delete All reply allows a fresh confirmation" {
+    scenario("slowRemoval")
+    set(peerId: "10")
+    tap("delete_all")
+    handle("deleteAllConfirmed")
+    expect(busy == "deleteAll")
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", count: 1)
+    handle("deleteAllConfirmed")
+    expectCall("peers.deleteRevokedInviteLinks", count: 1)
+    tap("delete_all")
+    expectCall("ui.confirm", count: 2)
+    handle("deleteAllConfirmed")
+    expectCall("peers.deleteRevokedInviteLinks", args: ["10", ""], count: 2)
+    advance(15000)
+    expect(busy == "deleteAll")
+    expectCall("ui.success", count: 0)
+}
+
+test "failed invite link writes release the list and cancellation is quiet" {
+    scenario("failedRemoval")
+    set(peerId: "10")
+    handle("revoke", args: [data.primary.url])
+    expect(busy == "")
+    expectCall("ui.info", count: 1)
+    handle("deleteLink", args: ["https://t.me/+Older"])
+    expectCall("peers.deleteInviteLink", count: 1)
+    expect(busy == "")
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.success", count: 0)
+}
+
 test "a link in the list waits for the answer" {
     set(peerId: "10", busy: "")
     handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])

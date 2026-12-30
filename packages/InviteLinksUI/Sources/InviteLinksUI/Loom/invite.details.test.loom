@@ -487,6 +487,27 @@ test "one link waits for the answer" {
     expectCall("peers.revokeInviteLink", count: 0)
 }
 
+test "a late revoke reply cannot close the details during a retry" {
+    scenario("slowRevoke")
+    set(peerId: "10", link: details.invite.url)
+    handle("linkAction", args: ["revoke"])
+    advance(29999)
+    expect(revoking)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!revoking)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("linkAction", args: ["revoke"])
+    expectCall("ui.ask", count: 2)
+    expectCall("peers.revokeInviteLink", args: ["10", details.invite.url], count: 2)
+    advance(15000)
+    expect(revoking)
+    expectCall("ui.done", count: 0)
+    advance(1000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
 test "one link goes after a yes" {
     scenario("confirmed")
     set(peerId: "10", link: "https://t.me/+A", details: [...details, "invite": [...details.invite, "revoked": false], "admin": [...details.admin, "bot": false]], revoking: false)

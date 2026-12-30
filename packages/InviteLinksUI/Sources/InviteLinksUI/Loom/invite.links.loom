@@ -13,6 +13,7 @@ import peers
 import time
 import ui
 import removals from "telegram:removals"
+import "telegram:refusals"
 
 state peerId = ""
 state adminId = ""
@@ -133,17 +134,20 @@ on linkAction(choice) {
     }
 }
 
+func finishRemoval(reply) {
+    busy = ""
+    let outcome = saveReplyOutcome(reply)
+    if outcome.saved { ui.success(1.5) }
+    else if outcome.showError { ui.info(l10n("UnknownError")) }
+}
+
 on deleteLink(url) {
     let link = selected(url)
     if link != nil && link.revoked && url != data.primary.url && busy == "" {
         busy = link.url
-        try {
-            await peers.deleteInviteLink(peerId, link.url)
-            ui.success(1.5)
-        } catch e {
-            if e != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
-        busy = ""
+        var reply = nil
+        try { reply = await race(peers.deleteInviteLink(peerId, link.url), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        finishRemoval(reply)
     }
 }
 
@@ -151,13 +155,9 @@ on revoke(url) {
     let link = selected(url)
     if link != nil && !link.revoked && !adminIsBot() && busy == "" {
         busy = link.url
-        try {
-            await peers.revokeInviteLink(peerId, link.url)
-            ui.success(1.5)
-        } catch e {
-            if e != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
-        busy = ""
+        var reply = nil
+        try { reply = await race(peers.revokeInviteLink(peerId, link.url), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        finishRemoval(reply)
     }
 }
 
@@ -179,13 +179,9 @@ on deleteAllConfirmed() {
             return
         }
         busy = "deleteAll"
-        try {
-            await peers.deleteRevokedInviteLinks(peerId, adminId)
-            ui.success(1.5)
-        } catch e {
-            if e != "cancelled" { ui.info(l10n("UnknownError")) }
-        }
-        busy = ""
+        var reply = nil
+        try { reply = await race(peers.deleteRevokedInviteLinks(peerId, adminId), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        finishRemoval(reply)
     }
 }
 
