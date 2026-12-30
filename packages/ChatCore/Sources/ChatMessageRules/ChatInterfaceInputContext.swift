@@ -78,6 +78,12 @@ public func textInputContextQueryRangeAndType(
     selection: Range<Int>,
     includeContext: Bool = true
 ) -> (Range<String.Index>, PossibleContextQueryTypes, Range<String.Index>?)? {
+    guard let found = inputContextQuery(in: inputText, selection: selection, includeContext: includeContext) else { return nil }
+    if !selection.isEmpty, found.1.contains(.swapEmoji), Range(NSRange(found.0, in: inputText)) != selection { return nil }
+    return found
+}
+
+private func inputContextQuery(in inputText: String, selection: Range<Int>, includeContext: Bool) -> (Range<String.Index>, PossibleContextQueryTypes, Range<String.Index>?)? {
     let utf8Count = inputText.utf8.count
     guard utf8Count > 0 else { return nil }
     if utf8Count <= 1024 {
@@ -91,17 +97,14 @@ public func textInputContextQueryRangeAndType(
             return (found.0, .contextRequest, queryStart ..< inputText.endIndex)
         }
     }
-    let lowerIndex: String.Index
-    let upperIndex: String.Index
+    let lowerIndex, upperIndex: String.Index
     if selection.lowerBound >= utf8Count {
         lowerIndex = inputText.endIndex
         upperIndex = inputText.endIndex
     } else {
         let utf16 = inputText.utf16, utf16Count = utf16.count
         let lower = min(max(0, selection.lowerBound), utf16Count), upper = min(max(0, selection.upperBound), utf16Count)
-        guard let resolved = utf16.index(utf16.startIndex, offsetBy: lower).samePosition(in: inputText), resolved != inputText.startIndex else {
-            return nil
-        }
+        guard let resolved = utf16.index(utf16.startIndex, offsetBy: lower).samePosition(in: inputText), resolved != inputText.startIndex else { return nil }
         lowerIndex = resolved
         upperIndex = upper > lower ? (utf16.index(utf16.startIndex, offsetBy: upper).samePosition(in: inputText) ?? resolved) : resolved
     }
@@ -119,16 +122,13 @@ public func textInputContextQueryRangeAndType(
     }
     let windowStart = inputText.utf8.first == 0x2F ? inputText.startIndex : (inputText.index(lowerIndex, offsetBy: -22, limitedBy: inputText.startIndex) ?? inputText.startIndex)
     let effectiveUpper = inputText.utf8.distance(from: lowerIndex, to: upperIndex) <= 128 ? upperIndex : lowerIndex
-    let anchor = effectiveUpper > lowerIndex ? effectiveUpper : lowerIndex
-    let windowEnd = anchor < inputText.endIndex ? inputText.index(after: anchor) : anchor
+    let windowEnd = effectiveUpper < inputText.endIndex ? inputText.index(after: effectiveUpper) : effectiveUpper
     let pad = windowStart > inputText.startIndex ? 1 : 0
     var bytes: [UInt8] = []
     bytes.reserveCapacity(pad + inputText.utf8.distance(from: windowStart, to: windowEnd))
     if pad == 1 { bytes.append(0x61) }
     bytes.append(contentsOf: inputText[windowStart ..< windowEnd].utf8)
-    guard let found = runQuery(bytes: bytes, lower: pad + inputText.utf8.distance(from: windowStart, to: lowerIndex), upper: pad + inputText.utf8.distance(from: windowStart, to: effectiveUpper), includeContext: false, offsetsAreBytes: true, in: inputText, base: windowStart, pad: pad) else {
-        return nil
-    }
+    guard let found = runQuery(bytes: bytes, lower: pad + inputText.utf8.distance(from: windowStart, to: lowerIndex), upper: pad + inputText.utf8.distance(from: windowStart, to: effectiveUpper), includeContext: false, offsetsAreBytes: true, in: inputText, base: windowStart, pad: pad) else { return nil }
     if (windowStart > inputText.startIndex || windowEnd < inputText.endIndex), found.1 == .emojiFast, hasNonLetterCharacter(inputText) {
         return nil
     }

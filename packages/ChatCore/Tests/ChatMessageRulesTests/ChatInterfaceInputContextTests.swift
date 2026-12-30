@@ -13,7 +13,9 @@ final class ChatInterfaceInputContextTests: XCTestCase {
         ] {
             XCTAssertNil(textInputContextQueryRangeAndType(in: text, selection: cursor ..< cursor, includeContext: includeContext), text)
         }
-
+        for text in ["😀word", "😀👍 ok", "😀" + String(repeating: "a", count: 1024)] {
+            XCTAssertNil(textInputContextQueryRangeAndType(in: text, selection: 2 ..< text.utf16.count, includeContext: false), text)
+        }
         let cases: [(String, Range<Int>?, Bool, String, PossibleContextQueryTypes, String?)] = [
             ("@gif cats", nil, true, "gif", [.contextRequest], "cats"),
             ("@Bot_123 ", nil, true, "Bot_123", [.contextRequest], ""),
@@ -24,8 +26,7 @@ final class ChatInterfaceInputContextTests: XCTestCase {
             ("/start", 6 ..< 6, true, "start", [.command], nil),
             ("/cmd_123", 8 ..< 8, true, "cmd_123", [.command], nil),
             ("/start hello", 6 ..< 6, true, "start", [.command], nil),
-            ("@", 1 ..< 1, true, "", .mention, nil),
-            ("@alice", 6 ..< 6, true, "alice", .mention, nil),
+            ("@", 1 ..< 1, true, "", .mention, nil), ("@alice", 6 ..< 6, true, "alice", .mention, nil),
             ("hello @alice", 12 ..< 12, true, "alice", .mention, nil),
             ("hello\n@alice", 12 ..< 12, true, "alice", .mention, nil),
             ("hello @alicebob", 12 ..< 12, true, "alice", .mention, nil),
@@ -38,8 +39,7 @@ final class ChatInterfaceInputContextTests: XCTestCase {
             ("#news bob", 5 ..< 5, true, "news", .hashtag, nil),
             ("hi #news123", 11 ..< 11, true, "news123", .hashtag, nil),
             ("#привет", 7 ..< 7, true, "привет", .hashtag, nil),
-            (":", 1 ..< 1, true, "", .emoji, nil),
-            (":smile", 6 ..< 6, true, "smile", .emoji, nil),
+            (":", 1 ..< 1, true, "", .emoji, nil), (":smile", 6 ..< 6, true, "smile", .emoji, nil),
             ("hi :", 4 ..< 4, true, "", .emoji, nil),
             ("hi :smile", 9 ..< 9, true, "smile", .emoji, nil),
             ("hi :a ", 4 ..< 4, true, "", .emoji, nil),
