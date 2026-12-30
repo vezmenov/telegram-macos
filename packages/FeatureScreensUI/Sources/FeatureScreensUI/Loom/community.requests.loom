@@ -196,7 +196,7 @@ FormPage(sections: [
             Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }
         } else if !loaded() && (reviewingAll || pending > 0) {
             Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }.id("empty")
-        } else if !loaded() {
+        } else if !loaded() && !data.hasMore && !data.loading {
             Label(l10n("CommunityRequests.Empty"), role: "footnote").padding(h: 34, top: 16, bottom: 14).id("empty")
         } else {
             let suggestion = l10n("CommunityRequests.SuggestsGroupSuffix")
@@ -205,14 +205,15 @@ FormPage(sections: [
             let privateSuffix = l10n("CommunityRequests.VisibleOnlyToMembersSuffix")
             let requestCount = count(requests())
             let lastIndex = requestCount - 1
-            Card(trailing: 0) {
+            Card(trailing: requestCount == 0 ? 1 : 0) {
+                if requestCount == 0 { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }
                 List(spacing: 0) {
                     for request, i in requests() key request.id {
                         RequestRow(request: request, separator: i < lastIndex, suggestion: suggestion, actions: actions,
                                    privateStatus: privateStatus, privateSuffix: privateSuffix)
                     }
-                }.loadMore(token: requestCount).fillWidth()
-            }
+                }.fillWidth()
+            }.loadMore(hasMore: data.hasMore != false, loading: data.loading, token: requestCount)
         }
     }
 }

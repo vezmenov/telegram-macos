@@ -22,6 +22,39 @@ test "loading shows the shared row, not a word" {
     expect(element("loading").exists && element("loading").text == "")
 }
 
+test "a page with no visible requests keeps loading until a request appears" {
+    set(revision: 1, data: [...data, "revision": 0, "hasMore": true, "requests": []])
+    expectCall("peers.moreCommunityRequests", count: 0)
+    set(data: [...data, "revision": 1, "loading": false])
+    handle("change", args: ["data"])
+    expectCall("peers.moreCommunityRequests", args: ["9"], count: 1)
+    expect(element("loading").exists && !element("empty").exists && button.collapsed)
+    set(data: [...data, "loading": true])
+    expectCall("peers.moreCommunityRequests", count: 1)
+    set(data: [...data, "loading": false])
+    expectCall("peers.moreCommunityRequests", count: 2)
+    set(data: [...data, "hasMore": false, "requests": [["id": "4", "peer": ["title": "New"], "requester": ["title": "Ann"], "visible": true, "members": 1]]])
+    handle("change", args: ["data"])
+    expect(element("request-4").exists && !element("loading").exists && !button.collapsed)
+    expectCall("peers.moreCommunityRequests", count: 2)
+}
+
+test "a page of reviewed requests is empty only after the last page" {
+    scenario("delayed")
+    set(data: [...data, "requests": [data.requests[0]], "hasMore": true, "loading": false])
+    expectCall("peers.moreCommunityRequests", args: ["9"], count: 1)
+    set(data: [...data, "loading": true])
+    tap("add-1")
+    advance(200)
+    expect(element("loading").exists && !element("empty").exists && button.collapsed)
+    expectCall("peers.moreCommunityRequests", count: 1)
+    set(data: [...data, "loading": false])
+    expectCall("peers.moreCommunityRequests", args: ["9"], count: 2)
+    set(data: [...data, "hasMore": false])
+    expect(element("empty").exists && !element("loading").exists && button.collapsed)
+    expectCall("peers.moreCommunityRequests", count: 2)
+}
+
 test "a refused request comes back and says why" {
     scenario("refused")
     tap("add-2")
