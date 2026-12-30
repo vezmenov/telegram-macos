@@ -4,6 +4,45 @@ test "open the profile and request the next page" {
     expectCall("blockedPeers.loadMore", count: 1)
 }
 
+test "a hidden first batch still leads to the next visible blocked user" {
+    scenario("empty")
+    set(data: ["ids": [], "peers": [], "loading": true, "canLoadMore": true])
+    expectCall("blockedPeers.loadMore", count: 0)
+    set(data: [...data, "loading": false, "total": 1])
+    expectCall("blockedPeers.loadMore", count: 1)
+    expect(element("blocked-list-state").text == "")
+    set(data: [...data, "loading": true])
+    expect(element("blocked-list-state").text == "")
+    expectCall("blockedPeers.loadMore", count: 1)
+    set(data: [...data, "loading": false, "canLoadMore": false, "ids": ["7"], "peers": [["id": "7", "title": "Ann"]]])
+    expect(!element("blocked-list-state").exists && element("7").visible)
+    tap("7")
+    expectCall("navigate.peer", args: ["7"], count: 1)
+    expectCall("blockedPeers.loadMore", count: 1)
+}
+
+test "hidden batches request more only on progress and stop when exhausted" {
+    scenario("empty")
+    set(data: ["ids": [], "peers": [], "loading": false, "canLoadMore": true, "total": 101])
+    expectCall("blockedPeers.loadMore", count: 1)
+    set(data: [...data, "loading": true])
+    set(data: [...data, "loading": false])
+    expectCall("blockedPeers.loadMore", count: 1)
+    set(data: [...data, "total": 1])
+    expectCall("blockedPeers.loadMore", count: 2)
+    set(data: [...data, "canLoadMore": false, "total": 0])
+    expect(element("blocked-list-state").text != "")
+    expectCall("blockedPeers.loadMore", count: 2)
+}
+
+test "the visible list keeps paging when its size equals the previous remaining count" {
+    scenario("empty")
+    set(data: ["ids": [], "peers": [], "loading": false, "canLoadMore": true, "total": 1])
+    expectCall("blockedPeers.loadMore", count: 1)
+    set(data: [...data, "ids": ["7"], "peers": [["id": "7", "title": "Ann"]]])
+    expectCall("blockedPeers.loadMore", count: 2)
+}
+
 test "the first blocked list waits twenty seconds and a late result clears the error" {
     set(data: ["ids": [], "loading": true, "canLoadMore": true])
     expect(!element("blocked-list-error").exists && listLoadDelay() == 20)

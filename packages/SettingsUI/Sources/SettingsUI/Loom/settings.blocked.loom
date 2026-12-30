@@ -102,7 +102,8 @@ component BlockedEmptyState(header, text) {
     if listUnavailable() {
         EmptyState(header: l10n("Login.ConnectionError.Header"), text: l10n("Login.ConnectionError.Info")).id("blocked-list-error")
     } else {
-        EmptyState(header: header, text: text, loading: data.loading)
+        EmptyState(header: header, text: text, loading: data.loading || data.canLoadMore).id("blocked-list-state")
+            .loadMore(hasMore: data.canLoadMore && !data.loading, token: ["empty", data.total])
     }
 }
 
